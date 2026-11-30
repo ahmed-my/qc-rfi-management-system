@@ -1043,7 +1043,7 @@
 <body>
 
     {% if request.user.is_authenticated %}
-        {% if request.resolver_match.url_name != 'dashboard' %}
+        {% if request.resolver_match.url_name != 'dashboard' and request.resolver_match.url_name != 'inspector_workload' %}
             <nav class="navbar" aria-label="Main navigation">
 
                 <div class="brand">

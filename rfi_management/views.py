@@ -227,12 +227,25 @@ def dashboard_view(request):
 
         if profile.role == UserProfile.Role.INSPECTOR:
             context["inspector_total_rfis"] = dashboard_rfis.count()
+
+            context["inspector_pending_rfis"] = (
+                status_counts.get(RFI.Status.ASSIGNED, 0)
+                + status_counts.get(RFI.Status.RECEIVED, 0)
+                + status_counts.get(RFI.Status.SCHEDULED, 0)
+            )
+
+            context["inspector_under_inspection_rfis"] = status_counts.get(
+                RFI.Status.UNDER_INSPECTION, 0
+            )
+
             context["inspector_overdue_rfis"] = status_counts.get(
                 RFI.Status.OVERDUE, 0
             )
+
             context["inspector_awaiting_punch_rfis"] = status_counts.get(
                 RFI.Status.AWAITING_PUNCH, 0
             )
+
             context["inspector_closed_rfis"] = status_counts.get(
                 RFI.Status.CLOSED, 0
             )
@@ -244,9 +257,20 @@ def dashboard_view(request):
             )
 
         elif profile.role == UserProfile.Role.SUPERVISOR:
+            # Include only inspectors to whom this Supervisor has made
+            # at least one assignment. Historical assignments remain in scope.
+            inspector_ids = Assignment.objects.filter(
+                assigned_by=request.user,
+                inspector__profile__role=UserProfile.Role.INSPECTOR,
+                inspector__profile__is_active_qc=True,
+                inspector__is_active=True,
+            ).values_list("inspector_id", flat=True).distinct()
+
             inspectors = UserProfile.objects.filter(
                 role=UserProfile.Role.INSPECTOR,
                 is_active_qc=True,
+                user__is_active=True,
+                user_id__in=inspector_ids,
             ).select_related("user").order_by(
                 "user__first_name",
                 "user__last_name",
@@ -258,8 +282,8 @@ def dashboard_view(request):
                 inspector = inspector_profile.user
 
                 assigned_rfis = RFI.objects.filter(
+                    assignments__assigned_by=request.user,
                     assignments__inspector=inspector,
-                    assignments__unassigned_at__isnull=True,
                 ).distinct()
 
                 inspector_workload.append({
@@ -290,7 +314,9 @@ def dashboard_view(request):
         context,
     )
 
-def build_inspector_workload_excel(inspectors, start_date=None, end_date=None):
+def build_inspector_workload_excel(
+    inspectors, start_date=None, end_date=None, supervisor=None
+):
     """Build an Excel workbook containing inspector summaries and RFI details."""
 
     workbook = Workbook()
@@ -352,13 +378,19 @@ def build_inspector_workload_excel(inspectors, start_date=None, end_date=None):
             or inspector.username
         )
 
-        inspector_rfis = RFI.objects.filter(
-            Q(created_by=inspector)
-            | Q(
+        if supervisor is not None:
+            inspector_rfis = RFI.objects.filter(
+                assignments__assigned_by=supervisor,
                 assignments__inspector=inspector,
-                assignments__unassigned_at__isnull=True,
-            )
-        ).distinct()
+            ).distinct()
+        else:
+            inspector_rfis = RFI.objects.filter(
+                Q(created_by=inspector)
+                | Q(
+                    assignments__inspector=inspector,
+                    assignments__unassigned_at__isnull=True,
+                )
+            ).distinct()
 
         # Apply reporting period using Date Received.
         if start_date and end_date:
@@ -448,13 +480,16 @@ def build_inspector_workload_excel(inspectors, start_date=None, end_date=None):
 
 @login_required
 def inspector_workload_view(request):
-    """Allow Supervisors to search and inspect QC Inspector workloads."""
+    """Allow Admins and Supervisors to inspect QC Inspector workloads."""
 
     profile = getattr(request.user, "profile", None)
 
     if (
         profile is None
-        or profile.role != UserProfile.Role.SUPERVISOR
+        or profile.role not in [
+            UserProfile.Role.ADMIN,
+            UserProfile.Role.SUPERVISOR,
+        ]
         or not profile.is_active_qc
     ):
         messages.error(
@@ -583,10 +618,27 @@ def inspector_workload_view(request):
                 status=400,
             )
 
+        if profile.role == UserProfile.Role.SUPERVISOR:
+            supervisor_inspector_ids = Assignment.objects.filter(
+                assigned_by=request.user,
+                inspector__profile__role=UserProfile.Role.INSPECTOR,
+                inspector__profile__is_active_qc=True,
+                inspector__is_active=True,
+            ).values_list("inspector_id", flat=True).distinct()
+
+            all_active_inspectors = all_active_inspectors.filter(
+                user_id__in=supervisor_inspector_ids
+            )
+
         workbook = build_inspector_workload_excel(
             all_active_inspectors,
             start_date=start_date,
             end_date=end_date,
+            supervisor=(
+                request.user
+                if profile.role == UserProfile.Role.SUPERVISOR
+                else None
+            ),
         )
 
         output = BytesIO()
@@ -622,7 +674,21 @@ def inspector_workload_view(request):
         role=UserProfile.Role.INSPECTOR,
         is_active_qc=True,
         user__is_active=True,
-    ).select_related("user").order_by(
+    )
+
+    if profile.role == UserProfile.Role.SUPERVISOR:
+        supervisor_inspector_ids = Assignment.objects.filter(
+            assigned_by=request.user,
+            inspector__profile__role=UserProfile.Role.INSPECTOR,
+            inspector__profile__is_active_qc=True,
+            inspector__is_active=True,
+        ).values_list("inspector_id", flat=True).distinct()
+
+        inspectors = inspectors.filter(
+            user_id__in=supervisor_inspector_ids
+        )
+
+    inspectors = inspectors.select_related("user").order_by(
         "user__first_name",
         "user__last_name",
         "user__username",
@@ -650,13 +716,21 @@ def inspector_workload_view(request):
         if selected_profile:
             selected_inspector = selected_profile.user
 
-            assigned_rfis = RFI.objects.filter(
-                Q(created_by=selected_inspector)
-                | Q(
+            if profile.role == UserProfile.Role.SUPERVISOR:
+                assigned_rfis = RFI.objects.filter(
+                    assignments__assigned_by=request.user,
                     assignments__inspector=selected_inspector,
-                    assignments__unassigned_at__isnull=True,
-                )
-            ).distinct().order_by(
+                ).distinct()
+            else:
+                assigned_rfis = RFI.objects.filter(
+                    Q(created_by=selected_inspector)
+                    | Q(
+                        assignments__inspector=selected_inspector,
+                        assignments__unassigned_at__isnull=True,
+                    )
+                ).distinct()
+
+            assigned_rfis = assigned_rfis.order_by(
                 "-date_received",
                 "-created_at",
             )
@@ -1947,6 +2021,7 @@ def inspector_rfi_list_view(request):
 
     if status_filter in dict(RFI.Status.choices):
         assigned_rfis = assigned_rfis.filter(status=status_filter)
+
     elif status_filter == "ONGOING":
         assigned_rfis = assigned_rfis.filter(
             status__in=[
@@ -1954,6 +2029,16 @@ def inspector_rfi_list_view(request):
                 RFI.Status.UNDER_INSPECTION,
             ]
         )
+
+    elif status_filter == "PENDING":
+        assigned_rfis = assigned_rfis.filter(
+            status__in=[
+                RFI.Status.ASSIGNED,
+                RFI.Status.RECEIVED,
+                RFI.Status.SCHEDULED,
+            ]
+        )
+
     else:
         status_filter = ""
 

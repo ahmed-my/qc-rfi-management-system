@@ -608,6 +608,9 @@
                 <a href="{% url 'rfi_create' %}">
                     <span>+</span> Receive New RFI
                 </a>
+                <a href="{% url 'inspector_workload' %}">
+                    <span>W</span> Inspector Workload
+                </a>
             {% endif %}
 
             {% if profile.role == "ADMIN" %}
@@ -692,7 +695,7 @@
                     </div>
                 </section>
 
-                {% if profile.role == "ADMIN" or profile.role == "SUPERVISOR" or profile.role == "INSPECTOR" %}
+                {% if profile.role == "ADMIN" or profile.role == "SUPERVISOR" %}
                     <section class="qc-section">
                         <div class="qc-section-heading">
                             <div>
@@ -819,6 +822,27 @@
                         <div class="qc-actions-grid">
                             <article class="qc-action-card">
                                 <div aria-hidden="true" class="qc-action-icon">
+                                    W
+                                </div>
+                                <div class="qc-action-content">
+                                    <h3>
+                                        Inspector Workload Report
+                                    </h3>
+                                    <p class="qc-action-description">
+                                        Review only the RFIs you have personally assigned to QC Inspectors and export workload reports.
+                                    </p>
+                                    <div class="qc-action-links">
+                                        <a class="qc-action-link" href="{% url 'inspector_workload' %}">
+                                            Open Workload Report
+                                            <span aria-hidden="true" class="qc-arrow">
+                                                &rarr;
+                                            </span>
+                                        </a>
+                                    </div>
+                                </div>
+                            </article>
+                            <article class="qc-action-card">
+                                <div aria-hidden="true" class="qc-action-icon">
                                     RFI
                                 </div>
                                 <div class="qc-action-content">
@@ -859,6 +883,7 @@
                                     </div>
                                 </div>
                             </article>
+
                             <article class="qc-action-card">
                                 <div aria-hidden="true" class="qc-action-icon">
                                     U
@@ -884,71 +909,6 @@
                     </section>
                 {% elif profile.role == "SUPERVISOR" %}
                     <section class="qc-section">
-                        <div class="qc-section-heading">
-                            <div>
-                                <h2>
-                                    Quality Control Operations
-                                </h2>
-                                <p>
-                                    Manage RFIs and access the relevant inspection records.
-                                </p>
-                            </div>
-                        </div>
-
-                        <section class="qc-section">
-                            <div class="qc-section-heading">
-                                <div>
-                                    <h2>Inspector Workload Overview</h2>
-                                    <p>Current RFI distribution and overdue assignments by QC Inspector.</p>
-                                </div>
-                            </div>
-
-                            <div class="table-responsive">
-                                <table class="table">
-                                    <thead>
-                                        <tr>
-                                            <th>QC Inspector</th>
-                                            <th>Total</th>
-                                            <th>Assigned</th>
-                                            <th>Under Inspection</th>
-                                            <th>Awaiting Punch</th>
-                                            <th>Overdue</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {% for item in inspector_workload %}
-                                        <tr>
-                                            <td>
-                                                <strong>
-                                                    {{ item.inspector.get_full_name|default:item.inspector.username }}
-                                                </strong>
-                                            </td>
-                                            <td>{{ item.total }}</td>
-                                            <td>{{ item.assigned }}</td>
-                                            <td>{{ item.under_inspection }}</td>
-                                            <td>{{ item.awaiting_punch }}</td>
-                                            <td>
-                                                {% if item.overdue > 0 %}
-                                                    <span class="badge bg-danger">
-                                                        {{ item.overdue }}
-                                                    </span>
-                                                {% else %}
-                                                    <span class="badge bg-success">0</span>
-                                                {% endif %}
-                                            </td>
-                                        </tr>
-                                        {% empty %}
-                                        <tr>
-                                            <td colspan="6" class="text-center">
-                                                No active QC Inspectors found.
-                                            </td>
-                                        </tr>
-                                        {% endfor %}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </section>
-
                         <div class="qc-actions-grid">
                             <article class="qc-action-card">
                                 <div aria-hidden="true" class="qc-action-icon">
@@ -1037,53 +997,77 @@
                         </div>
                     </section>
 
-
-
                 {% elif profile.role == "INSPECTOR" %}
                     <section class="qc-section">
                         <div class="qc-section-heading">
                             <div>
                                 <h2>My Inspection Overview</h2>
-                                <p>A quick summary of RFIs connected to your account and their current status.</p>
+                                <p>Monitor your RFIs by their current inspection status. Select a card to view the corresponding records.</p>
                             </div>
                         </div>
 
                         <div class="qc-stats-grid">
-                            <article class="qc-stat-card">
+
+                            <a class="qc-stat-card qc-stat-card-link"
+                            href="{% url 'inspector_rfi_list' %}">
                                 <div class="qc-stat-top">
-                                    <p class="qc-stat-label">My RFIs</p>
-                                    <span class="qc-stat-icon" aria-hidden="true">R</span>
+                                    <p class="qc-stat-label">My Total RFIs</p>
+                                    <span class="qc-stat-icon">R</span>
                                 </div>
                                 <p class="qc-stat-number">{{ inspector_total_rfis }}</p>
-                                <p class="qc-stat-caption">RFIs created by you or currently assigned to you</p>
-                            </article>
+                                <p class="qc-stat-caption">All RFIs registered by you or currently assigned to you</p>
+                            </a>
 
-                            <article class="qc-stat-card">
+                            <a class="qc-stat-card qc-stat-card-link"
+                            href="{% url 'inspector_rfi_list' %}?status=PENDING">
+                                <div class="qc-stat-top">
+                                    <p class="qc-stat-label">Assigned / Pending</p>
+                                    <span class="qc-stat-icon">A</span>
+                                </div>
+                                <p class="qc-stat-number">{{ inspector_pending_rfis }}</p>
+                                <p class="qc-stat-caption">RFIs received or assigned and awaiting inspection</p>
+                            </a>
+
+                            <a class="qc-stat-card qc-stat-card-link"
+                            href="{% url 'inspector_rfi_list' %}?status=UNDER_INSPECTION">
+                                <div class="qc-stat-top">
+                                    <p class="qc-stat-label">Under Inspection</p>
+                                    <span class="qc-stat-icon">I</span>
+                                </div>
+                                <p class="qc-stat-number">{{ inspector_under_inspection_rfis }}</p>
+                                <p class="qc-stat-caption">RFIs currently undergoing inspection</p>
+                            </a>
+
+                            <a class="qc-stat-card qc-stat-card-link"
+                            href="{% url 'inspector_rfi_list' %}?status=OVERDUE">
                                 <div class="qc-stat-top">
                                     <p class="qc-stat-label">Overdue</p>
-                                    <span class="qc-stat-icon" aria-hidden="true">!</span>
+                                    <span class="qc-stat-icon">!</span>
                                 </div>
                                 <p class="qc-stat-number">{{ inspector_overdue_rfis }}</p>
                                 <p class="qc-stat-caption">RFIs marked as overdue</p>
-                            </article>
+                            </a>
 
-                            <article class="qc-stat-card">
+                            <a class="qc-stat-card qc-stat-card-link"
+                            href="{% url 'inspector_rfi_list' %}?status=AWAITING_PUNCH">
                                 <div class="qc-stat-top">
                                     <p class="qc-stat-label">Awaiting Punch</p>
-                                    <span class="qc-stat-icon" aria-hidden="true">P</span>
+                                    <span class="qc-stat-icon">P</span>
                                 </div>
                                 <p class="qc-stat-number">{{ inspector_awaiting_punch_rfis }}</p>
                                 <p class="qc-stat-caption">RFIs requiring punch-list action</p>
-                            </article>
+                            </a>
 
-                            <article class="qc-stat-card">
+                            <a class="qc-stat-card qc-stat-card-link"
+                            href="{% url 'inspector_rfi_list' %}?status=CLOSED">
                                 <div class="qc-stat-top">
                                     <p class="qc-stat-label">Closed</p>
-                                    <span class="qc-stat-icon" aria-hidden="true">✓</span>
+                                    <span class="qc-stat-icon">✓</span>
                                 </div>
                                 <p class="qc-stat-number">{{ inspector_closed_rfis }}</p>
                                 <p class="qc-stat-caption">RFIs with closed status</p>
-                            </article>
+                            </a>
+
                         </div>
                     </section>
 
