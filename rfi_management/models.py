@@ -10,12 +10,14 @@ from django.db.models.functions import Lower
 # USER PROFILE
 # ============================================================
 
+
 class UserProfile(models.Model):
 
     class Role(models.TextChoices):
+        OWNER = "OWNER", "Owner"
+        ADMIN = "ADMIN", "Administrator"
         SUPERVISOR = "SUPERVISOR", "Supervisor"
         INSPECTOR = "INSPECTOR", "Inspector"
-        ADMIN = "ADMIN", "Administrator"
         CLIENT = "CLIENT", "Client"
 
     user = models.OneToOneField(
@@ -29,7 +31,30 @@ class UserProfile(models.Model):
         choices=Role.choices
     )
 
+    supervisor = models.ForeignKey(
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="managed_inspectors",
+        limit_choices_to={"role": "SUPERVISOR"},
+    )
+
     is_active_qc = models.BooleanField(default=True)
+
+    def clean(self):
+        super().clean()
+
+        if self.role == self.Role.INSPECTOR:
+            if self.supervisor and self.supervisor.role != self.Role.SUPERVISOR:
+                raise ValidationError({
+                    "supervisor": "An Inspector can only belong to a Supervisor."
+                })
+
+        elif self.supervisor:
+            raise ValidationError({
+                "supervisor": "Only Inspector profiles can have a Supervisor."
+            })
 
     def __str__(self):
         return f"{self.user.get_full_name()} - {self.get_role_display()}"

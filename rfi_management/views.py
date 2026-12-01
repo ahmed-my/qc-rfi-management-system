@@ -156,7 +156,10 @@ def dashboard_view(request):
         "profile": profile,
     }
 
-    if profile.role == UserProfile.Role.ADMIN:
+    if profile.role in [
+    UserProfile.Role.OWNER,
+    UserProfile.Role.ADMIN,
+    ]:
         context["total_users"] = User.objects.count()
 
         context["supervisor_count"] = UserProfile.objects.filter(
@@ -186,6 +189,7 @@ def dashboard_view(request):
         ).first()
 
     if profile.role in [
+        UserProfile.Role.OWNER,
         UserProfile.Role.ADMIN,
         UserProfile.Role.SUPERVISOR,
         UserProfile.Role.INSPECTOR,
@@ -257,20 +261,13 @@ def dashboard_view(request):
             )
 
         elif profile.role == UserProfile.Role.SUPERVISOR:
-            # Include only inspectors to whom this Supervisor has made
-            # at least one assignment. Historical assignments remain in scope.
-            inspector_ids = Assignment.objects.filter(
-                assigned_by=request.user,
-                inspector__profile__role=UserProfile.Role.INSPECTOR,
-                inspector__profile__is_active_qc=True,
-                inspector__is_active=True,
-            ).values_list("inspector_id", flat=True).distinct()
-
+            # A Supervisor's dashboard is based on the Inspectors
+            # explicitly linked to that Supervisor's profile.
             inspectors = UserProfile.objects.filter(
                 role=UserProfile.Role.INSPECTOR,
                 is_active_qc=True,
                 user__is_active=True,
-                user_id__in=inspector_ids,
+                supervisor=profile,
             ).select_related("user").order_by(
                 "user__first_name",
                 "user__last_name",
@@ -282,8 +279,11 @@ def dashboard_view(request):
                 inspector = inspector_profile.user
 
                 assigned_rfis = RFI.objects.filter(
-                    assignments__assigned_by=request.user,
-                    assignments__inspector=inspector,
+                    Q(created_by=inspector)
+                    | Q(
+                        assignments__inspector=inspector,
+                        assignments__unassigned_at__isnull=True,
+                    )
                 ).distinct()
 
                 inspector_workload.append({
@@ -315,7 +315,7 @@ def dashboard_view(request):
     )
 
 def build_inspector_workload_excel(
-    inspectors, start_date=None, end_date=None, supervisor=None
+    inspectors, start_date=None, end_date=None
 ):
     """Build an Excel workbook containing inspector summaries and RFI details."""
 
@@ -378,19 +378,13 @@ def build_inspector_workload_excel(
             or inspector.username
         )
 
-        if supervisor is not None:
-            inspector_rfis = RFI.objects.filter(
-                assignments__assigned_by=supervisor,
+        inspector_rfis = RFI.objects.filter(
+            Q(created_by=inspector)
+            | Q(
                 assignments__inspector=inspector,
-            ).distinct()
-        else:
-            inspector_rfis = RFI.objects.filter(
-                Q(created_by=inspector)
-                | Q(
-                    assignments__inspector=inspector,
-                    assignments__unassigned_at__isnull=True,
-                )
-            ).distinct()
+                assignments__unassigned_at__isnull=True,
+            )
+        ).distinct()
 
         # Apply reporting period using Date Received.
         if start_date and end_date:
@@ -410,7 +404,6 @@ def build_inspector_workload_excel(
             .values_list("status", "total")
         )
 
-        total_rfis = inspector_rfis.count()
         total_rfis = sum(status_counts.values())
 
         summary_row = [
@@ -487,6 +480,7 @@ def inspector_workload_view(request):
     if (
         profile is None
         or profile.role not in [
+            UserProfile.Role.OWNER,
             UserProfile.Role.ADMIN,
             UserProfile.Role.SUPERVISOR,
         ]
@@ -619,26 +613,14 @@ def inspector_workload_view(request):
             )
 
         if profile.role == UserProfile.Role.SUPERVISOR:
-            supervisor_inspector_ids = Assignment.objects.filter(
-                assigned_by=request.user,
-                inspector__profile__role=UserProfile.Role.INSPECTOR,
-                inspector__profile__is_active_qc=True,
-                inspector__is_active=True,
-            ).values_list("inspector_id", flat=True).distinct()
-
             all_active_inspectors = all_active_inspectors.filter(
-                user_id__in=supervisor_inspector_ids
+                supervisor=profile
             )
 
         workbook = build_inspector_workload_excel(
             all_active_inspectors,
             start_date=start_date,
             end_date=end_date,
-            supervisor=(
-                request.user
-                if profile.role == UserProfile.Role.SUPERVISOR
-                else None
-            ),
         )
 
         output = BytesIO()
@@ -677,15 +659,8 @@ def inspector_workload_view(request):
     )
 
     if profile.role == UserProfile.Role.SUPERVISOR:
-        supervisor_inspector_ids = Assignment.objects.filter(
-            assigned_by=request.user,
-            inspector__profile__role=UserProfile.Role.INSPECTOR,
-            inspector__profile__is_active_qc=True,
-            inspector__is_active=True,
-        ).values_list("inspector_id", flat=True).distinct()
-
         inspectors = inspectors.filter(
-            user_id__in=supervisor_inspector_ids
+            supervisor=profile
         )
 
     inspectors = inspectors.select_related("user").order_by(
@@ -716,19 +691,13 @@ def inspector_workload_view(request):
         if selected_profile:
             selected_inspector = selected_profile.user
 
-            if profile.role == UserProfile.Role.SUPERVISOR:
-                assigned_rfis = RFI.objects.filter(
-                    assignments__assigned_by=request.user,
+            assigned_rfis = RFI.objects.filter(
+                Q(created_by=selected_inspector)
+                | Q(
                     assignments__inspector=selected_inspector,
-                ).distinct()
-            else:
-                assigned_rfis = RFI.objects.filter(
-                    Q(created_by=selected_inspector)
-                    | Q(
-                        assignments__inspector=selected_inspector,
-                        assignments__unassigned_at__isnull=True,
-                    )
-                ).distinct()
+                    assignments__unassigned_at__isnull=True,
+                )
+            ).distinct()
 
             assigned_rfis = assigned_rfis.order_by(
                 "-date_received",
@@ -763,25 +732,51 @@ def inspector_workload_view(request):
         context,
     )
 
+
 @login_required
 def user_list_view(request):
     """
-    Display all system users.
+    Display users according to the logged-in user's QC role.
 
-    Only administrators can access this page.
+    Owner: all accounts.
+    Admin: Supervisors and Inspectors.
+    Supervisor: only their own Inspectors.
     """
 
     profile = getattr(request.user, "profile", None)
 
-    if profile is None or profile.role != UserProfile.Role.ADMIN:
+    if (
+        profile is None
+        or not profile.is_active_qc
+        or profile.role not in [
+            UserProfile.Role.OWNER,
+            UserProfile.Role.ADMIN,
+            UserProfile.Role.SUPERVISOR,
+        ]
+    ):
         messages.error(
             request,
             "You do not have permission to access user management.",
         )
-
         return redirect("dashboard")
 
-    users = User.objects.select_related("profile").order_by(
+    users = User.objects.select_related("profile")
+
+    if profile.role == UserProfile.Role.ADMIN:
+        users = users.filter(
+            profile__role__in=[
+                UserProfile.Role.SUPERVISOR,
+                UserProfile.Role.INSPECTOR,
+            ]
+        )
+
+    elif profile.role == UserProfile.Role.SUPERVISOR:
+        users = users.filter(
+            profile__role=UserProfile.Role.INSPECTOR,
+            profile__supervisor=profile,
+        )
+
+    users = users.order_by(
         "first_name",
         "last_name",
         "username",
@@ -792,45 +787,94 @@ def user_list_view(request):
         "rfi_management/user_list.html",
         {
             "users": users,
+            "profile": profile,
         },
     )
-
 
 @login_required
 def user_create_view(request):
     """
-    Create a new QC user and their UserProfile.
+    Create a new user according to the creator's QC role.
 
-    Only administrators can create users.
+    Owner: can create Admin, Supervisor, Inspector and Client.
+    Admin: can create Supervisor and Inspector.
+    Supervisor: can create Inspectors under their supervision.
     """
 
     profile = getattr(request.user, "profile", None)
 
-    if profile is None or profile.role != UserProfile.Role.ADMIN:
+    if (
+        profile is None
+        or not profile.is_active_qc
+        or profile.role not in [
+            UserProfile.Role.OWNER,
+            UserProfile.Role.ADMIN,
+            UserProfile.Role.SUPERVISOR,
+        ]
+    ):
         messages.error(
             request,
             "You do not have permission to create users.",
         )
-
         return redirect("dashboard")
 
     if request.method == "POST":
-        form = QCUserCreationForm(request.POST)
+        form = QCUserCreationForm(
+            request.POST,
+            creator_role=profile.role,
+        )
 
         if form.is_valid():
 
-            user = User.objects.create_user(
-                username=form.cleaned_data["username"],
-                password=form.cleaned_data["password"],
-                first_name=form.cleaned_data["first_name"],
-                last_name=form.cleaned_data["last_name"],
-            )
+            allowed_roles = {
+                UserProfile.Role.OWNER: [
+                    UserProfile.Role.ADMIN,
+                    UserProfile.Role.SUPERVISOR,
+                    UserProfile.Role.INSPECTOR,
+                    UserProfile.Role.CLIENT,
+                ],
+                UserProfile.Role.ADMIN: [
+                    UserProfile.Role.SUPERVISOR,
+                    UserProfile.Role.INSPECTOR,
+                ],
+                UserProfile.Role.SUPERVISOR: [
+                    UserProfile.Role.INSPECTOR,
+                ],
+            }
 
-            UserProfile.objects.create(
-                user=user,
-                role=form.cleaned_data["role"],
-                is_active_qc=form.cleaned_data["is_active_qc"],
-            )
+            selected_role = form.cleaned_data["role"]
+
+            if selected_role not in allowed_roles.get(
+                profile.role, []
+            ):
+                messages.error(
+                    request,
+                    "You are not permitted to create this account type.",
+                )
+                return redirect("dashboard")
+
+            with transaction.atomic():
+
+                user = User.objects.create_user(
+                    username=form.cleaned_data["username"],
+                    password=form.cleaned_data["password"],
+                    first_name=form.cleaned_data["first_name"],
+                    last_name=form.cleaned_data["last_name"],
+                )
+
+                UserProfile.objects.create(
+                    user=user,
+                    role=selected_role,
+                    is_active_qc=form.cleaned_data["is_active_qc"],
+                    supervisor=(
+                        profile
+                        if profile.role == UserProfile.Role.SUPERVISOR
+                        and selected_role == UserProfile.Role.INSPECTOR
+                        else form.cleaned_data.get("supervisor")
+                        if selected_role == UserProfile.Role.INSPECTOR
+                        else None
+                    ),
+                )
 
             messages.success(
                 request,
@@ -840,10 +884,15 @@ def user_create_view(request):
                 ),
             )
 
+            if profile.role == UserProfile.Role.SUPERVISOR:
+                return redirect("dashboard")
+
             return redirect("user_list")
 
     else:
-        form = QCUserCreationForm()
+        form = QCUserCreationForm(
+            creator_role=profile.role,
+        )
 
     return render(
         request,
@@ -853,29 +902,28 @@ def user_create_view(request):
         },
     )
 
-
 @login_required
 def user_edit_view(request, user_id):
     """
-    Edit an existing user's details, role and QC access.
-
-    Only administrators can access this page.
-
-    The currently logged-in administrator cannot change
-    their own role or deactivate their own QC access.
+    Edit an existing user's details, role, Supervisor assignment
+    and QC access according to the logged-in user's role.
     """
 
-    admin_profile = getattr(request.user, "profile", None)
+    editor_profile = getattr(request.user, "profile", None)
 
     if (
-        admin_profile is None
-        or admin_profile.role != UserProfile.Role.ADMIN
+        editor_profile is None
+        or not editor_profile.is_active_qc
+        or editor_profile.role not in [
+            UserProfile.Role.OWNER,
+            UserProfile.Role.ADMIN,
+            UserProfile.Role.SUPERVISOR,
+        ]
     ):
         messages.error(
             request,
             "You do not have permission to edit users.",
         )
-
         return redirect("dashboard")
 
     user = get_object_or_404(
@@ -890,53 +938,152 @@ def user_edit_view(request, user_id):
             request,
             "The selected user does not have a QC profile.",
         )
-
         return redirect("user_list")
 
+    # Enforce account-management boundaries.
+    if editor_profile.role == UserProfile.Role.ADMIN:
+        if target_profile.role not in [
+            UserProfile.Role.SUPERVISOR,
+            UserProfile.Role.INSPECTOR,
+        ]:
+            messages.error(
+                request,
+                "You are not permitted to edit this account.",
+            )
+            return redirect("user_list")
+
+    elif editor_profile.role == UserProfile.Role.SUPERVISOR:
+        if (
+            target_profile.role != UserProfile.Role.INSPECTOR
+            or target_profile.supervisor_id != editor_profile.id
+        ):
+            messages.error(
+                request,
+                "You can only edit Inspectors under your supervision.",
+            )
+            return redirect("dashboard")
+
     is_self = user.pk == request.user.pk
+
+    # Prevent an Admin or Supervisor from editing their own account
+    # through this user-management page.
+    if (
+        is_self
+        and editor_profile.role != UserProfile.Role.OWNER
+    ):
+        messages.error(
+            request,
+            "You cannot edit your own account through this page.",
+        )
+        return redirect("dashboard")
 
     if request.method == "POST":
         form = QCUserEditForm(
             request.POST,
             user_instance=user,
+            profile_instance=target_profile,
+            editor_role=editor_profile.role,
         )
 
         if form.is_valid():
 
-            user.first_name = form.cleaned_data["first_name"]
-            user.last_name = form.cleaned_data["last_name"]
-            user.username = form.cleaned_data["username"]
+            selected_role = form.cleaned_data["role"]
 
-            user.save(
-                update_fields=[
-                    "first_name",
-                    "last_name",
-                    "username",
-                ]
-            )
+            # Recheck role permissions before saving.
+            allowed_roles = {
+                UserProfile.Role.OWNER: [
+                    UserProfile.Role.ADMIN,
+                    UserProfile.Role.SUPERVISOR,
+                    UserProfile.Role.INSPECTOR,
+                    UserProfile.Role.CLIENT,
+                ],
+                UserProfile.Role.ADMIN: [
+                    UserProfile.Role.SUPERVISOR,
+                    UserProfile.Role.INSPECTOR,
+                ],
+                UserProfile.Role.SUPERVISOR: [
+                    UserProfile.Role.INSPECTOR,
+                ],
+            }
 
-            if not is_self:
-                target_profile.role = form.cleaned_data["role"]
-                target_profile.is_active_qc = form.cleaned_data[
-                    "is_active_qc"
-                ]
+            # An existing Owner account cannot be demoted here.
+            if target_profile.role == UserProfile.Role.OWNER:
+                selected_role = UserProfile.Role.OWNER
 
-                target_profile.save(
-                    update_fields=[
-                        "role",
-                        "is_active_qc",
-                    ]
+            elif selected_role not in allowed_roles.get(
+                editor_profile.role, []
+            ):
+                messages.error(
+                    request,
+                    "You are not permitted to assign this account type.",
+                )
+                return redirect("user_list")
+
+            # Determine the Inspector's Supervisor.
+            if selected_role == UserProfile.Role.INSPECTOR:
+
+                if editor_profile.role == UserProfile.Role.SUPERVISOR:
+                    selected_supervisor = editor_profile
+
+                else:
+                    selected_supervisor = form.cleaned_data.get(
+                        "supervisor"
+                    )
+
+                if selected_supervisor is None:
+                    form.add_error(
+                        "supervisor",
+                        "An Inspector must be assigned to a Supervisor.",
+                    )
+
+            else:
+                selected_supervisor = None
+
+            if not form.errors:
+
+                with transaction.atomic():
+
+                    user.first_name = form.cleaned_data["first_name"]
+                    user.last_name = form.cleaned_data["last_name"]
+                    user.username = form.cleaned_data["username"]
+
+                    user.save(
+                        update_fields=[
+                            "first_name",
+                            "last_name",
+                            "username",
+                        ]
+                    )
+
+                    # Keep an Owner's role unchanged.
+                    if target_profile.role != UserProfile.Role.OWNER:
+                        target_profile.role = selected_role
+
+                    target_profile.supervisor = selected_supervisor
+                    target_profile.is_active_qc = (
+                        form.cleaned_data["is_active_qc"]
+                    )
+
+                    target_profile.save(
+                        update_fields=[
+                            "role",
+                            "supervisor",
+                            "is_active_qc",
+                        ]
+                    )
+
+                messages.success(
+                    request,
+                    (
+                        f"User '{user.get_full_name()}' "
+                        "was updated successfully."
+                    ),
                 )
 
-            messages.success(
-                request,
-                (
-                    f"User '{user.get_full_name()}' "
-                    "was updated successfully."
-                ),
-            )
+                if editor_profile.role == UserProfile.Role.SUPERVISOR:
+                    return redirect("dashboard")
 
-            return redirect("user_list")
+                return redirect("user_list")
 
     else:
         form = QCUserEditForm(
@@ -945,9 +1092,12 @@ def user_edit_view(request, user_id):
                 "last_name": user.last_name,
                 "username": user.username,
                 "role": target_profile.role,
+                "supervisor": target_profile.supervisor,
                 "is_active_qc": target_profile.is_active_qc,
             },
             user_instance=user,
+            profile_instance=target_profile,
+            editor_role=editor_profile.role,
         )
 
     return render(
@@ -967,32 +1117,76 @@ def user_password_view(request, user_id):
     """
     Change another user's password.
 
-    Only administrators can access this page.
+    OWNER: Can change passwords for all accounts.
+    ADMIN: Can change passwords for Supervisors and Inspectors.
+    SUPERVISOR: Can change passwords for their own Inspectors.
     """
 
-    admin_profile = getattr(request.user, "profile", None)
+    editor_profile = getattr(request.user, "profile", None)
 
     if (
-        admin_profile is None
-        or admin_profile.role != UserProfile.Role.ADMIN
+        editor_profile is None
+        or not editor_profile.is_active_qc
+        or editor_profile.role not in [
+            UserProfile.Role.OWNER,
+            UserProfile.Role.ADMIN,
+            UserProfile.Role.SUPERVISOR,
+        ]
     ):
         messages.error(
             request,
             "You do not have permission to change user passwords.",
         )
-
         return redirect("dashboard")
 
-    user = get_object_or_404(User, pk=user_id)
+    user = get_object_or_404(
+        User.objects.select_related("profile"),
+        pk=user_id,
+    )
 
+    target_profile = getattr(user, "profile", None)
+
+    if target_profile is None:
+        messages.error(
+            request,
+            "The selected user does not have a QC profile.",
+        )
+        return redirect("user_list")
+
+    # Prevent users from changing their own password here.
     if user.pk == request.user.pk:
         messages.error(
             request,
             "Use the normal account password-change process "
             "to change your own password.",
         )
-
         return redirect("user_list")
+
+    # ADMIN can manage Supervisors and Inspectors only.
+    if editor_profile.role == UserProfile.Role.ADMIN:
+        if target_profile.role not in [
+            UserProfile.Role.SUPERVISOR,
+            UserProfile.Role.INSPECTOR,
+        ]:
+            messages.error(
+                request,
+                "You can only change passwords for Supervisors "
+                "and Inspectors.",
+            )
+            return redirect("user_list")
+
+    # SUPERVISOR can manage only their own Inspectors.
+    elif editor_profile.role == UserProfile.Role.SUPERVISOR:
+        if (
+            target_profile.role != UserProfile.Role.INSPECTOR
+            or target_profile.supervisor_id != editor_profile.id
+        ):
+            messages.error(
+                request,
+                "You can only change passwords for Inspectors "
+                "assigned to you.",
+            )
+            return redirect("user_list")
 
     if request.method == "POST":
         form = QCSetPasswordForm(
@@ -1024,6 +1218,7 @@ def user_password_view(request, user_id):
             "user_obj": user,
         },
     )
+
 
 @login_required
 def client_signed_rfi_list_view(request):
@@ -1443,6 +1638,7 @@ def rfi_list_view(request):
         return redirect("login")
 
     if profile.role not in [
+        UserProfile.Role.OWNER,
         UserProfile.Role.ADMIN,
         UserProfile.Role.SUPERVISOR,
         UserProfile.Role.INSPECTOR,
@@ -1555,6 +1751,7 @@ def rfi_create_view(request):
         return redirect("login")
 
     if profile.role not in [
+        UserProfile.Role.OWNER,
         UserProfile.Role.ADMIN,
         UserProfile.Role.SUPERVISOR,
         UserProfile.Role.INSPECTOR,
@@ -1618,6 +1815,7 @@ def rfi_detail_view(request, rfi_id):
         return redirect("login")
 
     if profile.role not in [
+        UserProfile.Role.OWNER,
         UserProfile.Role.ADMIN,
         UserProfile.Role.SUPERVISOR,
         UserProfile.Role.INSPECTOR,
@@ -1678,29 +1876,29 @@ def rfi_detail_view(request, rfi_id):
         },
     )
 
+
 @login_required
 def rfi_assign_view(request, rfi_id):
     """
     Assign an RFI to an active QC Inspector.
 
+    OWNER and ADMIN can assign to any active Inspector.
+    SUPERVISOR can assign only to their own Inspectors.
+
     An RFI can only have one active assignment at a time.
-    A separate reassignment workflow can be implemented later.
     """
 
     profile = getattr(request.user, "profile", None)
 
-    if profile is None:
-        messages.error(
-            request,
-            "Your account does not have a QC profile.",
-        )
-        return redirect("login")
-
-    if profile.role not in [
-        UserProfile.Role.ADMIN,
-        UserProfile.Role.SUPERVISOR,
-        UserProfile.Role.INSPETOR,
-    ]:
+    if (
+        profile is None
+        or not profile.is_active_qc
+        or profile.role not in [
+            UserProfile.Role.OWNER,
+            UserProfile.Role.ADMIN,
+            UserProfile.Role.SUPERVISOR,
+        ]
+    ):
         messages.error(
             request,
             "You do not have permission to assign RFIs.",
@@ -1742,7 +1940,10 @@ def rfi_assign_view(request, rfi_id):
         )
 
     if request.method == "POST":
-        form = RFIAssignmentForm(request.POST)
+        form = RFIAssignmentForm(
+            request.POST,
+            assigner_profile=profile,
+        )
 
         if form.is_valid():
 
@@ -1770,7 +1971,9 @@ def rfi_assign_view(request, rfi_id):
             )
 
     else:
-        form = RFIAssignmentForm()
+        form = RFIAssignmentForm(
+            assigner_profile=profile,
+        )
 
     return render(
         request,
@@ -1781,19 +1984,30 @@ def rfi_assign_view(request, rfi_id):
         },
     )
 
+
 @login_required
 def rfi_reassign_view(request, rfi_id):
     """
-    Allow administrators to reassign an RFI while preserving
-    its previous assignment history.
+    Reassign an RFI while preserving its previous assignment history.
+
+    OWNER and ADMIN can reassign to any active Inspector.
+    SUPERVISOR can reassign only to Inspectors under their supervision.
     """
 
     profile = getattr(request.user, "profile", None)
 
-    if profile is None or profile.role != UserProfile.Role.ADMIN:
+    if (
+        profile is None
+        or not profile.is_active_qc
+        or profile.role not in [
+            UserProfile.Role.OWNER,
+            UserProfile.Role.ADMIN,
+            UserProfile.Role.SUPERVISOR,
+        ]
+    ):
         messages.error(
             request,
-            "Only administrators can reassign RFIs.",
+            "You do not have permission to reassign RFIs.",
         )
         return redirect("rfi_list")
 
@@ -1813,8 +2027,7 @@ def rfi_reassign_view(request, rfi_id):
         )
         return redirect("rfi_assign", rfi_id=rfi.id)
 
-    # Do not change the responsible inspector during an inspection
-    # that is still in progress.
+    # Do not change the responsible Inspector during an ongoing inspection.
     if rfi.inspections.filter(overall_result="").exists():
         messages.error(
             request,
@@ -1823,12 +2036,22 @@ def rfi_reassign_view(request, rfi_id):
         )
         return redirect("rfi_detail", rfi_id=rfi.id)
 
-    # Only active QC inspectors may receive assignments.
+    # Only active QC Inspectors can receive assignments.
     eligible_inspectors = UserProfile.objects.filter(
         role=UserProfile.Role.INSPECTOR,
         is_active_qc=True,
         user__is_active=True,
-    ).select_related("user").order_by(
+    )
+
+    # A Supervisor can only reassign to Inspectors under their supervision.
+    if profile.role == UserProfile.Role.SUPERVISOR:
+        eligible_inspectors = eligible_inspectors.filter(
+            supervisor=profile
+        )
+
+    eligible_inspectors = eligible_inspectors.select_related(
+        "user"
+    ).order_by(
         "user__first_name",
         "user__last_name",
         "user__username",
@@ -1839,11 +2062,18 @@ def rfi_reassign_view(request, rfi_id):
         reason = request.POST.get("reason", "").strip()
 
         try:
-            new_profile = eligible_inspectors.get(user_id=inspector_id)
-        except (UserProfile.DoesNotExist, ValueError, TypeError):
+            new_profile = eligible_inspectors.get(
+                user_id=inspector_id
+            )
+        except (
+            UserProfile.DoesNotExist,
+            ValueError,
+            TypeError,
+        ):
             messages.error(
                 request,
-                "Select a valid, active QC inspector.",
+                "Select a valid Inspector under your permitted "
+                "assignment scope.",
             )
             return render(
                 request,
@@ -1860,18 +2090,19 @@ def rfi_reassign_view(request, rfi_id):
         if new_inspector.pk == active_assignment.inspector_id:
             messages.warning(
                 request,
-                "The selected inspector is already assigned to this RFI.",
+                "The selected Inspector is already assigned to this RFI.",
             )
             return redirect("rfi_reassign", rfi_id=rfi.id)
 
-        from django.db import transaction
-
         with transaction.atomic():
+
             # Close the existing assignment; do not delete it.
             active_assignment.unassigned_at = timezone.now()
-            active_assignment.save(update_fields=["unassigned_at"])
+            active_assignment.save(
+                update_fields=["unassigned_at"]
+            )
 
-            # Create a new assignment so the audit trail remains intact.
+            # Create a new assignment to preserve the audit trail.
             Assignment.objects.create(
                 rfi=rfi,
                 inspector=new_inspector,
@@ -1894,7 +2125,7 @@ def rfi_reassign_view(request, rfi_id):
                 ),
             )
 
-            # Do not reopen or reset RFIs that have already progressed
+            # Do not reopen or reset RFIs that have progressed
             # to a later workflow status.
             if rfi.status in [
                 RFI.Status.RECEIVED,
@@ -1904,7 +2135,9 @@ def rfi_reassign_view(request, rfi_id):
                 RFI.Status.OVERDUE,
             ]:
                 rfi.status = RFI.Status.ASSIGNED
-                rfi.save(update_fields=["status", "updated_at"])
+                rfi.save(
+                    update_fields=["status", "updated_at"]
+                )
 
         messages.success(
             request,
@@ -1931,10 +2164,13 @@ def rfi_delete_view(request, rfi_id):
 
     profile = getattr(request.user, "profile", None)
 
-    if profile is None or profile.role != UserProfile.Role.ADMIN:
+    if profile is None or profile.role not in [
+        UserProfile.Role.OWNER,
+        UserProfile.Role.ADMIN,
+    ]:
         messages.error(
             request,
-            "Only administrators can delete RFIs.",
+            "Only the Owner or an Administrator can delete RFIs.",
         )
         return redirect("rfi_list")
 
@@ -2761,6 +2997,7 @@ def punch_list_detail_view(request, punch_list_id):
     )
 
     if profile.role not in [
+        UserProfile.Role.OWNER,
         UserProfile.Role.ADMIN,
         UserProfile.Role.SUPERVISOR,
         UserProfile.Role.INSPECTOR,
@@ -2824,6 +3061,7 @@ def punch_list_signed_upload_view(request, punch_list_id):
         return redirect("login")
 
     allowed_roles = [
+        UserProfile.Role.OWNER,
         UserProfile.Role.ADMIN,
         UserProfile.Role.SUPERVISOR,
         UserProfile.Role.INSPECTOR,
@@ -3028,6 +3266,7 @@ def punch_item_create_view(request, punch_list_id):
     )
 
     if profile.role not in [
+        UserProfile.Role.OWNER,
         UserProfile.Role.ADMIN,
         UserProfile.Role.SUPERVISOR,
         UserProfile.Role.INSPECTOR,
@@ -3127,6 +3366,7 @@ def punch_item_edit_view(request, item_id):
         return redirect("login")
 
     if profile.role not in [
+        UserProfile.Role.OWNER,
         UserProfile.Role.ADMIN,
         UserProfile.Role.SUPERVISOR,
         UserProfile.Role.INSPECTOR,
@@ -3206,7 +3446,7 @@ def punch_item_edit_view(request, item_id):
 @login_required
 def change_own_password_view(request):
     """
-    Allow logged-in Inspectors and Clients to change their own passwords.
+    Allow logged-in Inspectors, Admin, Owner and Clients to change their own passwords.
     """
 
     profile = getattr(request.user, "profile", None)
@@ -3219,9 +3459,13 @@ def change_own_password_view(request):
         return redirect("login")
 
     if profile.role not in [
+        UserProfile.Role.OWNER,
+        UserProfile.Role.ADMIN,
+        UserProfile.Role.SUPERVISOR,
         UserProfile.Role.INSPECTOR,
         UserProfile.Role.CLIENT,
     ]:
+
         messages.error(
             request,
             "You do not have permission to use this page.",

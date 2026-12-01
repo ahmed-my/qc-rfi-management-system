@@ -47,7 +47,7 @@ class QCUserCreationForm(forms.Form):
 
     first_name = forms.CharField(
         max_length=150,
-        required=True,
+        required=False,
         widget=forms.TextInput(
             attrs={
                 "class": "form-control",
@@ -58,7 +58,7 @@ class QCUserCreationForm(forms.Form):
 
     last_name = forms.CharField(
         max_length=150,
-        required=True,
+        required=False,
         widget=forms.TextInput(
             attrs={
                 "class": "form-control",
@@ -104,20 +104,19 @@ class QCUserCreationForm(forms.Form):
     )
 
     role = forms.ChoiceField(
-        choices=[
-            (
-                UserProfile.Role.SUPERVISOR,
-                UserProfile.Role.SUPERVISOR.label,
-            ),
-            (
-                UserProfile.Role.INSPECTOR,
-                UserProfile.Role.INSPECTOR.label,
-            ),
-            (
-                UserProfile.Role.CLIENT,
-                UserProfile.Role.CLIENT.label,
-            ),
-        ],
+        choices=[],
+        widget=forms.Select(
+            attrs={
+                "class": "form-control",
+            }
+        ),
+    )
+
+    supervisor = forms.ModelChoiceField(
+        queryset=UserProfile.objects.none(),
+        required=False,
+        label="Assign Supervisor",
+        empty_label="Select a Supervisor",
         widget=forms.Select(
             attrs={
                 "class": "form-control",
@@ -130,6 +129,54 @@ class QCUserCreationForm(forms.Form):
         initial=True,
         label="QC access active",
     )
+
+    def __init__(self, *args, creator_role=None, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.creator_role = creator_role
+        if creator_role in [
+            UserProfile.Role.OWNER,
+            UserProfile.Role.ADMIN,
+        ]:
+            self.fields["supervisor"].queryset = (
+                UserProfile.objects.filter(
+                    role=UserProfile.Role.SUPERVISOR,
+                    is_active_qc=True,
+                    user__is_active=True,
+                )
+                .select_related("user")
+                .order_by("user__first_name", "user__last_name")
+            )
+
+        else:
+            self.fields["supervisor"].widget = forms.HiddenInput()
+
+        if creator_role == UserProfile.Role.OWNER:
+            allowed_roles = [
+                UserProfile.Role.ADMIN,
+                UserProfile.Role.SUPERVISOR,
+                UserProfile.Role.INSPECTOR,
+                UserProfile.Role.CLIENT,
+            ]
+
+        elif creator_role == UserProfile.Role.ADMIN:
+            allowed_roles = [
+                UserProfile.Role.SUPERVISOR,
+                UserProfile.Role.INSPECTOR,
+            ]
+
+        elif creator_role == UserProfile.Role.SUPERVISOR:
+            allowed_roles = [
+                UserProfile.Role.INSPECTOR,
+            ]
+
+        else:
+            allowed_roles = []
+
+        self.fields["role"].choices = [
+            (role, UserProfile.Role(role).label)
+            for role in allowed_roles
+        ]
 
     def clean_username(self):
         username = self.cleaned_data["username"].strip()
@@ -146,6 +193,8 @@ class QCUserCreationForm(forms.Form):
 
         password = cleaned_data.get("password")
         password_confirm = cleaned_data.get("password_confirm")
+        role = cleaned_data.get("role")
+        supervisor = cleaned_data.get("supervisor")
 
         if password and password_confirm and password != password_confirm:
             self.add_error(
@@ -153,67 +202,77 @@ class QCUserCreationForm(forms.Form):
                 "The passwords do not match.",
             )
 
+        if (
+            role == UserProfile.Role.INSPECTOR
+            and self.creator_role in [
+                UserProfile.Role.OWNER,
+                UserProfile.Role.ADMIN,
+            ]
+            and not supervisor
+        ):
+            self.add_error(
+                "supervisor",
+                "Please assign this Inspector to a Supervisor.",
+            )
+
+        if role != UserProfile.Role.INSPECTOR and supervisor:
+            self.add_error(
+                "supervisor",
+                "Only Inspectors can be assigned to a Supervisor.",
+            )
+
         return cleaned_data
+
 
 
 class QCUserEditForm(forms.Form):
     """
-    Edit an existing QC user's information and role.
+    Edit an existing QC user's information according to the
+    editor's role and account-management permissions.
     """
 
     first_name = forms.CharField(
         max_length=150,
         required=True,
-        widget=forms.TextInput(
-            attrs={
-                "class": "form-control",
-                "placeholder": "First name",
-            }
-        ),
+        widget=forms.TextInput(attrs={
+            "class": "form-control",
+            "placeholder": "First name",
+        }),
     )
 
     last_name = forms.CharField(
         max_length=150,
         required=True,
-        widget=forms.TextInput(
-            attrs={
-                "class": "form-control",
-                "placeholder": "Last name",
-            }
-        ),
+        widget=forms.TextInput(attrs={
+            "class": "form-control",
+            "placeholder": "Last name",
+        }),
     )
 
     username = forms.CharField(
         max_length=150,
         required=True,
-        widget=forms.TextInput(
-            attrs={
-                "class": "form-control",
-                "placeholder": "Username",
-            }
-        ),
+        widget=forms.TextInput(attrs={
+            "class": "form-control",
+            "placeholder": "Username",
+        }),
     )
 
     role = forms.ChoiceField(
-        choices=[
-            (
-                UserProfile.Role.ADMIN,
-                UserProfile.Role.ADMIN.label,
-            ),
-            (
-                UserProfile.Role.SUPERVISOR,
-                UserProfile.Role.SUPERVISOR.label,
-            ),
-            (
-                UserProfile.Role.INSPECTOR,
-                UserProfile.Role.INSPECTOR.label,
-            ),
-        ],
-        widget=forms.Select(
-            attrs={
-                "class": "form-control",
-            }
-        ),
+        choices=[],
+        widget=forms.Select(attrs={
+            "class": "form-control",
+        }),
+    )
+
+    supervisor = forms.ModelChoiceField(
+        queryset=UserProfile.objects.none(),
+        required=False,
+        label="Assign Supervisor",
+        empty_label="Select a Supervisor",
+        widget=forms.Select(attrs={
+            "class": "form-control",
+        }),
     )
 
     is_active_qc = forms.BooleanField(
@@ -221,9 +280,88 @@ class QCUserEditForm(forms.Form):
         label="QC access active",
     )
 
-    def __init__(self, *args, user_instance=None, **kwargs):
+    def __init__(
+        self,
+        *args,
+        user_instance=None,
+        profile_instance=None,
+        editor_role=None,
+        **kwargs
+    ):
         super().__init__(*args, **kwargs)
+
         self.user_instance = user_instance
+        self.profile_instance = profile_instance
+        self.editor_role = editor_role
+
+        target_role = (
+            profile_instance.role if profile_instance else None
+        )
+
+        if editor_role == UserProfile.Role.OWNER:
+            allowed_roles = [
+                UserProfile.Role.ADMIN,
+                UserProfile.Role.SUPERVISOR,
+                UserProfile.Role.INSPECTOR,
+                UserProfile.Role.CLIENT,
+            ]
+
+        elif editor_role == UserProfile.Role.ADMIN:
+            allowed_roles = [
+                UserProfile.Role.SUPERVISOR,
+                UserProfile.Role.INSPECTOR,
+            ]
+
+        elif editor_role == UserProfile.Role.SUPERVISOR:
+            allowed_roles = [
+                UserProfile.Role.INSPECTOR,
+            ]
+
+        else:
+            allowed_roles = []
+
+        # An Owner account cannot be demoted through this form.
+        if target_role == UserProfile.Role.OWNER:
+            self.fields["role"].choices = [
+                (UserProfile.Role.OWNER, "Owner")
+            ]
+            self.fields["role"].initial = UserProfile.Role.OWNER
+            self.fields["role"].disabled = True
+
+        else:
+            self.fields["role"].choices = [
+                (role, UserProfile.Role(role).label)
+                for role in allowed_roles
+            ]
+
+        if editor_role in [
+            UserProfile.Role.OWNER,
+            UserProfile.Role.ADMIN,
+        ]:
+            self.fields["supervisor"].queryset = (
+                UserProfile.objects.filter(
+                    role=UserProfile.Role.SUPERVISOR
+                )
+                .select_related("user")
+                .order_by("user__first_name", "user__last_name")
+            )
+
+        elif editor_role == UserProfile.Role.SUPERVISOR:
+            self.fields["supervisor"].queryset = (
+                UserProfile.objects.filter(
+                    pk=profile_instance.supervisor_id,
+                    role=UserProfile.Role.SUPERVISOR,
+                )
+            )
+            self.fields["supervisor"].initial = (
+                profile_instance.supervisor
+            )
+            self.fields["supervisor"].widget = forms.HiddenInput()
+
+        if profile_instance:
+            self.fields["supervisor"].initial = (
+                profile_instance.supervisor
+            )
 
     def clean_username(self):
         username = self.cleaned_data["username"].strip()
@@ -243,6 +381,43 @@ class QCUserEditForm(forms.Form):
             )
 
         return username
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        role = cleaned_data.get("role")
+        supervisor = cleaned_data.get("supervisor")
+
+        if (
+            role == UserProfile.Role.INSPECTOR
+            and self.editor_role in [
+                UserProfile.Role.OWNER,
+                UserProfile.Role.ADMIN,
+            ]
+            and not supervisor
+        ):
+            self.add_error(
+                "supervisor",
+                "Please assign this Inspector to a Supervisor.",
+            )
+
+        if (
+            self.editor_role == UserProfile.Role.SUPERVISOR
+            and role == UserProfile.Role.INSPECTOR
+            and supervisor != self.profile_instance
+        ):
+            self.add_error(
+                "supervisor",
+                "You can only manage Inspectors under your supervision.",
+            )
+
+        if role != UserProfile.Role.INSPECTOR and supervisor:
+            self.add_error(
+                "supervisor",
+                "Only Inspectors can be assigned to a Supervisor.",
+            )
+
+        return cleaned_data
 
 
 class QCSetPasswordForm(SetPasswordForm):
@@ -396,9 +571,11 @@ class RFIRegistrationForm(forms.ModelForm):
 
 
 class RFIAssignmentForm(forms.ModelForm):
+
     class Meta:
         model = Assignment
         fields = ["inspector", "reason"]
+
         widgets = {
             "inspector": forms.Select(
                 attrs={"class": "form-control"}
@@ -413,31 +590,48 @@ class RFIAssignmentForm(forms.ModelForm):
         }
 
     def __init__(self, *args, **kwargs):
+        assigner_profile = kwargs.pop("assigner_profile", None)
+
         super().__init__(*args, **kwargs)
 
-        inspectors = (
-            UserProfile.objects
-            .filter(
-                role=UserProfile.Role.INSPECTOR,
-                is_active_qc=True,
-                user__is_active=True,
-            )
-            .select_related("user")
-            .order_by(
-                "user__first_name",
-                "user__last_name",
-                "user__username",
-            )
+        inspectors = UserProfile.objects.filter(
+            role=UserProfile.Role.INSPECTOR,
+            is_active_qc=True,
+            user__is_active=True,
         )
 
-        self.fields["inspector"].choices = [
-            (
-                profile.user.id,
-                profile.user.get_full_name()
-                or profile.user.username,
+        # OWNER and ADMIN can assign to any active Inspector.
+        if assigner_profile and assigner_profile.role in [
+            UserProfile.Role.OWNER,
+            UserProfile.Role.ADMIN,
+        ]:
+            pass
+
+        # SUPERVISOR can assign only to their own Inspectors.
+        elif (
+            assigner_profile
+            and assigner_profile.role == UserProfile.Role.SUPERVISOR
+        ):
+            inspectors = inspectors.filter(
+                supervisor=assigner_profile
             )
-            for profile in inspectors
-        ]
+
+        # All other roles receive no eligible Inspectors.
+        else:
+            inspectors = inspectors.none()
+
+        inspectors = inspectors.select_related(
+            "user"
+        ).order_by(
+            "user__first_name",
+            "user__last_name",
+            "user__username",
+        )
+
+        # Restrict the actual ModelChoiceField queryset.
+        self.fields["inspector"].queryset = User.objects.filter(
+            profile__in=inspectors
+        )
 
         self.fields["inspector"].label = "QC Inspector"
 

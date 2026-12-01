@@ -601,7 +601,7 @@
                 <span>⌂</span> Dashboard
             </a>
 
-            {% if profile.role == "ADMIN" or profile.role == "SUPERVISOR" %}
+            {% if profile.role == "OWNER" or profile.role == "ADMIN" or profile.role == "SUPERVISOR" %}
                 <a href="{% url 'rfi_list' %}">
                     <span>R</span> RFI Register
                 </a>
@@ -613,18 +613,23 @@
                 </a>
             {% endif %}
 
-            {% if profile.role == "ADMIN" %}
+            {% if profile.role == "OWNER" or profile.role == "ADMIN" %}
                 <a href="{% url 'user_list' %}">
                     <span>U</span> User Management
                 </a>
-                <a href="{% url 'admin:index' %}">
-                    <span>A</span> Administration
-                </a>
+                {% if profile.role == "OWNER" %}
+                    <a href="{% url 'admin:index' %}">
+                        <span>A</span> Administration
+                    </a>
+                {% endif %}
             {% endif %}
 
             {% if profile.role == "SUPERVISOR" %}
                 <a href="{% url 'rfi_list' %}">
                     <span>A</span> Assignments
+                </a>
+                <a href="{% url 'user_create' %}">
+                    <span>+</span> Add Inspector
                 </a>
             {% endif %}
 
@@ -671,7 +676,7 @@
                             <p class="qc-welcome-description">
                                 Your dedicated workspace for recording and retrieving signed Requests for Inspection.
                             </p>
-                        {% elif profile.role == "ADMIN" %}
+                        {% elif profile.role == "OWNER" or profile.role == "ADMIN" %}
                             <p class="qc-welcome-description">
                                 Monitor system users, manage RFI records, and access the main administration functions.
                             </p>
@@ -695,7 +700,7 @@
                     </div>
                 </section>
 
-                {% if profile.role == "ADMIN" or profile.role == "SUPERVISOR" %}
+                {% if profile.role == "OWNER" or profile.role == "ADMIN" or profile.role == "SUPERVISOR" %}
                     <section class="qc-section">
                         <div class="qc-section-heading">
                             <div>
@@ -745,7 +750,7 @@
 
 
 
-                {% if profile.role == "ADMIN" %}
+                {% if profile.role == "OWNER" or profile.role == "ADMIN" %}
                     <section class="qc-section">
                         <div class="qc-section-heading">
                             <div>

@@ -1,3 +1,4 @@
+
 {% extends "rfi_management/base.html" %}
 
 {% block title %}
@@ -6,179 +7,389 @@
 
 {% block content %}
 
-<div style="max-width: 650px; margin: 0 auto;">
+<style>
 
-    <div class="card">
+    .user-create-page {
+        max-width: 1000px;
+        margin: 12px auto;
+        padding: 0 16px;
+    }
 
-        <h1 style="margin-top: 0;">
-            Create QC User
-        </h1>
+    .user-create-header {
+        margin-bottom: 12px;
+    }
 
-        <p style="color: #6b7280;">
-            Create a system account and assign its QC role.
-        </p>
+    .user-create-header h1 {
+        margin: 0 0 4px;
+        color: #172033;
+        font-size: 24px;
+        font-weight: 750;
+    }
 
+    .user-create-header p {
+        margin: 0;
+        color: #64748b;
+        font-size: 13px;
+    }
 
-        <form method="post">
+    .user-create-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        box-shadow: 0 5px 18px rgba(15, 23, 42, 0.05);
+        overflow: hidden;
+    }
+
+    .user-create-card-header {
+        padding: 13px 22px;
+        background: #f8fafc;
+        border-bottom: 1px solid #e2e8f0;
+    }
+
+    .user-create-card-header h2 {
+        margin: 0 0 3px;
+        color: #172033;
+        font-size: 16px;
+    }
+
+    .user-create-card-header p {
+        margin: 0;
+        color: #64748b;
+        font-size: 12px;
+    }
+
+    .user-create-form {
+        padding: 16px 22px;
+    }
+
+    .user-form-section {
+        margin-bottom: 15px;
+    }
+
+    .user-form-section-title {
+        margin: 0 0 10px;
+        padding-bottom: 7px;
+        border-bottom: 1px solid #edf1f5;
+        color: #172033;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    .user-form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .user-form-field {
+        margin-bottom: 10px;
+    }
+
+    .user-form-field label {
+        display: block;
+        margin-bottom: 5px;
+        color: #334155;
+        font-size: 12px;
+        font-weight: 650;
+    }
+
+    .user-form-field input,
+    .user-form-field select {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 38px;
+        padding: 8px 10px;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        background: #ffffff;
+        color: #172033;
+        font-size: 13px;
+    }
+
+    .user-form-field input:focus,
+    .user-form-field select:focus {
+        outline: none;
+        border-color: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, .10);
+    }
+
+    .user-field-hint {
+        display: block;
+        margin-top: 4px;
+        color: #94a3b8;
+        font-size: 11px;
+    }
+
+    .user-field-error {
+        margin-top: 4px;
+        color: #b91c1c;
+        font-size: 12px;
+    }
+
+    .user-form-notice {
+        margin-bottom: 12px;
+        padding: 10px 13px;
+        border: 1px solid #fecaca;
+        border-radius: 8px;
+        background: #fef2f2;
+        color: #991b1b;
+        font-size: 12px;
+    }
+
+    .user-access-panel {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 14px;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background: #f8fafc;
+    }
+
+    .user-access-panel strong {
+        display: block;
+        margin-bottom: 2px;
+        color: #172033;
+        font-size: 12px;
+    }
+
+    .user-access-panel small {
+        color: #64748b;
+        font-size: 11px;
+    }
+
+    .user-access-panel input {
+        width: 17px;
+        height: 17px;
+        accent-color: #2563eb;
+        cursor: pointer;
+    }
+
+    .user-form-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+        padding-top: 13px;
+        border-top: 1px solid #edf1f5;
+    }
+
+    .user-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 38px;
+        padding: 8px 17px;
+        border-radius: 7px;
+        font-size: 12px;
+        font-weight: 650;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    .user-btn-primary {
+        border: 1px solid #1d4ed8;
+        background: #1d4ed8;
+        color: #ffffff;
+    }
+
+    .user-btn-primary:hover {
+        background: #1e40af;
+    }
+
+    .user-btn-secondary {
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+    }
+
+    .user-btn-secondary:hover {
+        background: #f1f5f9;
+    }
+
+    @media (max-width: 650px) {
+        .user-form-grid {
+            grid-template-columns: 1fr;
+            gap: 0;
+        }
+
+        .user-create-form {
+            padding: 15px;
+        }
+
+        .user-create-card-header {
+            padding: 13px 15px;
+        }
+
+        .user-form-actions {
+            flex-direction: column-reverse;
+        }
+
+        .user-btn {
+            width: 100%;
+            box-sizing: border-box;
+        }
+    }
+
+</style>
+
+<div class="user-create-page">
+
+    <div class="user-create-header">
+        <h1>Create User Account</h1>
+        <p>Register a new system user and configure their QC access.</p>
+    </div>
+
+    <div class="user-create-card">
+
+        <div class="user-create-card-header">
+            <h2>Account Information</h2>
+            <p>Enter the user's details below. First and last names are optional.</p>
+        </div>
+
+        <form method="post" class="user-create-form">
 
             {% csrf_token %}
 
-
             {% if form.non_field_errors %}
-
-                <div class="message">
+                <div class="user-form-notice">
                     {{ form.non_field_errors }}
                 </div>
-
             {% endif %}
 
+            <div class="user-form-section">
 
-            <div style="margin-bottom: 18px;">
+                <h3 class="user-form-section-title">
+                    Personal Details
+                </h3>
 
-                <label>
-                    First Name
-                </label>
+                <div class="user-form-grid">
 
-                {{ form.first_name }}
-
-                {% for error in form.first_name.errors %}
-                    <div style="color: #b91c1c;">
-                        {{ error }}
+                    <div class="user-form-field">
+                        <label for="{{ form.first_name.id_for_label }}">
+                            First Name <span style="color:#94a3b8;">(Optional)</span>
+                        </label>
+                        {{ form.first_name }}
+                        {% for error in form.first_name.errors %}
+                            <div class="user-field-error">{{ error }}</div>
+                        {% endfor %}
                     </div>
-                {% endfor %}
+
+                    <div class="user-form-field">
+                        <label for="{{ form.last_name.id_for_label }}">
+                            Last Name <span style="color:#94a3b8;">(Optional)</span>
+                        </label>
+                        {{ form.last_name }}
+                        {% for error in form.last_name.errors %}
+                            <div class="user-field-error">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                </div>
 
             </div>
 
+            <div class="user-form-section">
 
-            <div style="margin-bottom: 18px;">
+                <h3 class="user-form-section-title">
+                    Login Credentials
+                </h3>
 
-                <label>
-                    Last Name
-                </label>
+                <div class="user-form-field">
+                    <label for="{{ form.username.id_for_label }}">
+                        Username <span style="color:#dc2626;">*</span>
+                    </label>
+                    {{ form.username }}
+                    <small class="user-field-hint">
+                        This is the unique username the user will use to log in.
+                    </small>
+                    {% for error in form.username.errors %}
+                        <div class="user-field-error">{{ error }}</div>
+                    {% endfor %}
+                </div>
 
-                {{ form.last_name }}
+                <div class="user-form-grid">
 
-                {% for error in form.last_name.errors %}
-                    <div style="color: #b91c1c;">
-                        {{ error }}
+                    <div class="user-form-field">
+                        <label for="{{ form.password.id_for_label }}">
+                            Password <span style="color:#dc2626;">*</span>
+                        </label>
+                        {{ form.password }}
+                        {% for error in form.password.errors %}
+                            <div class="user-field-error">{{ error }}</div>
+                        {% endfor %}
                     </div>
-                {% endfor %}
+
+                    <div class="user-form-field">
+                        <label for="{{ form.password_confirm.id_for_label }}">
+                            Confirm Password <span style="color:#dc2626;">*</span>
+                        </label>
+                        {{ form.password_confirm }}
+                        {% for error in form.password_confirm.errors %}
+                            <div class="user-field-error">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                </div>
 
             </div>
 
+            <div class="user-form-section">
 
-            <div style="margin-bottom: 18px;">
+                <h3 class="user-form-section-title">
+                    QC Access and Permissions
+                </h3>
 
-                <label>
-                    Username
-                </label>
+                <div class="user-form-field">
+                    <label for="{{ form.role.id_for_label }}">
+                        QC Role <span style="color:#dc2626;">*</span>
+                    </label>
+                    {{ form.role }}
+                    {% for error in form.role.errors %}
+                        <div class="user-field-error">{{ error }}</div>
+                    {% endfor %}
+                </div>
 
-                {{ form.username }}
-
-                {% for error in form.username.errors %}
-                    <div style="color: #b91c1c;">
-                        {{ error }}
+                {% if form.supervisor.is_hidden %}
+                    {{ form.supervisor }}
+                {% else %}
+                    <div class="user-form-field" id="supervisor-field">
+                        <label for="{{ form.supervisor.id_for_label }}">
+                            Assign Supervisor
+                        </label>
+                        {{ form.supervisor }}
+                        <small class="user-field-hint">
+                            Select the Supervisor responsible for this Inspector.
+                        </small>
+                        {% for error in form.supervisor.errors %}
+                            <div class="user-field-error">{{ error }}</div>
+                        {% endfor %}
                     </div>
-                {% endfor %}
+                {% endif %}
 
-            </div>
-
-
-            <div style="margin-bottom: 18px;">
-
-                <label>
-                    Password
-                </label>
-
-                {{ form.password }}
-
-                {% for error in form.password.errors %}
-                    <div style="color: #b91c1c;">
-                        {{ error }}
+                <div class="user-access-panel">
+                    <div>
+                        <strong>QC Access Active</strong>
+                        <small>Allow this account to access the QC system.</small>
                     </div>
-                {% endfor %}
-
-            </div>
-
-
-            <div style="margin-bottom: 18px;">
-
-                <label>
-                    Confirm Password
-                </label>
-
-                {{ form.password_confirm }}
-
-                {% for error in form.password_confirm.errors %}
-                    <div style="color: #b91c1c;">
-                        {{ error }}
-                    </div>
-                {% endfor %}
-
-            </div>
-
-
-            <div style="margin-bottom: 18px;">
-
-                <label>
-                    QC Role
-                </label>
-
-                {{ form.role }}
-
-                {% for error in form.role.errors %}
-                    <div style="color: #b91c1c;">
-                        {{ error }}
-                    </div>
-                {% endfor %}
-
-            </div>
-
-
-            <div style="margin-bottom: 25px;">
-
-                <label>
                     {{ form.is_active_qc }}
-                    QC access active
-                </label>
+                </div>
+
+                {% for error in form.is_active_qc.errors %}
+                    <div class="user-field-error">{{ error }}</div>
+                {% endfor %}
 
             </div>
 
+            <div class="user-form-actions">
 
-            <div
-                style="
-                    display: flex;
-                    gap: 10px;
-                "
-            >
-
-                <button
-                    type="submit"
-                    style="
-                        padding: 11px 18px;
-                        border: none;
-                        border-radius: 5px;
-                        background: #172033;
-                        color: white;
-                        cursor: pointer;
-                    "
-                >
-                    Create User
-                </button>
-
-
-                <a
-                    href="{% url 'user_list' %}"
-                    style="
-                        padding: 11px 18px;
-                        border-radius: 5px;
-                        text-decoration: none;
-                        background: #e5e7eb;
-                        color: #1f2937;
-                    "
-                >
+                <a href="{% url 'dashboard' %}" class="user-btn user-btn-secondary">
                     Cancel
                 </a>
+
+                <button type="submit" class="user-btn user-btn-primary">
+                    Create User Account
+                </button>
 
             </div>
 
@@ -187,5 +398,22 @@
     </div>
 
 </div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const roleField = document.getElementById("id_role");
+    const supervisorField = document.getElementById("supervisor-field");
+
+    if (!roleField || !supervisorField) return;
+
+    function toggleSupervisorField() {
+        supervisorField.style.display =
+            roleField.value === "INSPECTOR" ? "block" : "none";
+    }
+
+    roleField.addEventListener("change", toggleSupervisorField);
+    toggleSupervisorField();
+});
+</script>
 
 {% endblock %}

@@ -1,0 +1,393 @@
+{% extends "rfi_management/base.html" %}
+
+{% block title %}Edit User | QC RFI Management{% endblock %}
+
+{% block content %}
+
+<style>
+    .edit-user-page {
+        max-width: 1040px;
+        margin: 16px auto;
+        padding: 0 16px;
+    }
+
+    .edit-user-heading {
+        margin-bottom: 12px;
+    }
+
+    .edit-user-heading h1 {
+        color: #172033;
+        font-size: 24px;
+        font-weight: 750;
+        margin: 0 0 4px;
+    }
+
+    .edit-user-heading p {
+        color: #64748b;
+        font-size: 13px;
+        margin: 0;
+    }
+
+    .edit-user-card {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        box-shadow: 0 6px 22px rgba(15, 23, 42, .05);
+        overflow: hidden;
+    }
+
+    .edit-user-card-header {
+        padding: 13px 22px;
+        background: #f8fafc;
+        border-bottom: 1px solid #e2e8f0;
+    }
+
+    .edit-user-card-header h2 {
+        margin: 0 0 3px;
+        font-size: 16px;
+        color: #172033;
+    }
+
+    .edit-user-card-header p {
+        margin: 0;
+        font-size: 12px;
+        color: #64748b;
+    }
+
+    .edit-user-form {
+        padding: 17px 22px 16px;
+    }
+
+    .edit-main-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px 22px;
+    }
+
+    .edit-section {
+        min-width: 0;
+        margin: 0;
+    }
+
+    .edit-section-permissions {
+        grid-column: 1 / -1;
+    }
+
+    .edit-section h3 {
+        font-size: 13px;
+        color: #172033;
+        margin: 0 0 10px;
+        padding-bottom: 7px;
+        border-bottom: 1px solid #edf1f5;
+    }
+
+    .edit-grid,
+    .edit-permission-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .edit-field {
+        min-width: 0;
+        margin-bottom: 9px;
+    }
+
+    .edit-field label {
+        display: block;
+        margin-bottom: 5px;
+        color: #334155;
+        font-size: 12px;
+        font-weight: 650;
+    }
+
+    .edit-field input,
+    .edit-field select {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 38px;
+        padding: 8px 10px;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        background: #fff;
+        color: #172033;
+        font-size: 13px;
+    }
+
+    .edit-field input:focus,
+    .edit-field select:focus {
+        outline: none;
+        border-color: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, .10);
+    }
+
+    .edit-hint {
+        display: block;
+        margin-top: 4px;
+        color: #94a3b8;
+        font-size: 11px;
+    }
+
+    .edit-error {
+        margin-top: 4px;
+        color: #b91c1c;
+        font-size: 11px;
+    }
+
+    .edit-error-summary {
+        padding: 9px 12px;
+        margin-bottom: 12px;
+        border: 1px solid #fecaca;
+        border-radius: 8px;
+        background: #fef2f2;
+        color: #991b1b;
+        font-size: 12px;
+    }
+
+    .edit-access-panel {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 46px;
+        box-sizing: border-box;
+        padding: 8px 12px;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background: #f8fafc;
+    }
+
+    .edit-access-panel strong {
+        display: block;
+        margin-bottom: 2px;
+        color: #172033;
+        font-size: 12px;
+    }
+
+    .edit-access-panel small {
+        color: #64748b;
+        font-size: 11px;
+    }
+
+    .edit-access-panel input {
+        width: 17px;
+        height: 17px;
+        accent-color: #2563eb;
+        cursor: pointer;
+        flex: 0 0 auto;
+    }
+
+    .edit-bottom-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 16px;
+        margin-top: 10px;
+        padding-top: 12px;
+        border-top: 1px solid #edf1f5;
+    }
+
+    .edit-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 9px;
+    }
+
+    .edit-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 37px;
+        box-sizing: border-box;
+        padding: 8px 16px;
+        border-radius: 7px;
+        font-size: 12px;
+        font-weight: 650;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    .edit-btn-primary {
+        border: 1px solid #1d4ed8;
+        background: #1d4ed8;
+        color: #fff;
+    }
+
+    .edit-btn-primary:hover {
+        background: #1e40af;
+    }
+
+    .edit-btn-secondary {
+        border: 1px solid #cbd5e1;
+        background: #fff;
+        color: #334155;
+    }
+
+    .edit-btn-secondary:hover {
+        background: #f1f5f9;
+    }
+
+    @media (max-width: 700px) {
+        .edit-main-grid,
+        .edit-grid,
+        .edit-permission-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .edit-section-permissions {
+            grid-column: auto;
+        }
+
+        .edit-user-page {
+            margin: 12px auto;
+            padding: 0 10px;
+        }
+
+        .edit-user-form {
+            padding: 15px;
+        }
+
+        .edit-bottom-row {
+            grid-template-columns: 1fr;
+        }
+
+        .edit-actions {
+            flex-direction: column-reverse;
+        }
+
+        .edit-btn {
+            width: 100%;
+        }
+    }
+</style>
+
+<div class="edit-user-page">
+
+    <div class="edit-user-heading">
+        <h1>Edit User Account</h1>
+        <p>Update account information, QC role and Supervisor assignment.</p>
+    </div>
+
+    <div class="edit-user-card">
+
+        <div class="edit-user-card-header">
+            <h2>{{ user_obj.username }}</h2>
+            <p>Manage this user's account details and access permissions.</p>
+        </div>
+
+        <form method="post" class="edit-user-form">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="edit-error-summary">
+                    {{ form.non_field_errors }}
+                </div>
+            {% endif %}
+
+            <div class="edit-main-grid">
+
+                <section class="edit-section">
+                    <h3>Personal Details</h3>
+
+                    <div class="edit-grid">
+                        <div class="edit-field">
+                            <label for="{{ form.first_name.id_for_label }}">First Name</label>
+                            {{ form.first_name }}
+                            {% for error in form.first_name.errors %}
+                                <div class="edit-error">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="edit-field">
+                            <label for="{{ form.last_name.id_for_label }}">Last Name</label>
+                            {{ form.last_name }}
+                            {% for error in form.last_name.errors %}
+                                <div class="edit-error">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </section>
+
+                <section class="edit-section">
+                    <h3>Login Information</h3>
+
+                    <div class="edit-field">
+                        <label for="{{ form.username.id_for_label }}">Username *</label>
+                        {{ form.username }}
+                        <small class="edit-hint">The username used to log in to the system.</small>
+                        {% for error in form.username.errors %}
+                            <div class="edit-error">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                </section>
+
+                <section class="edit-section edit-section-permissions">
+                    <h3>QC Access and Permissions</h3>
+
+                    <div class="edit-permission-grid">
+                        <div class="edit-field">
+                            <label for="{{ form.role.id_for_label }}">QC Role</label>
+                            {{ form.role }}
+                            {% for error in form.role.errors %}
+                                <div class="edit-error">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        {% if form.supervisor.is_hidden %}
+                            {{ form.supervisor }}
+                        {% else %}
+                            <div class="edit-field" id="edit-supervisor-field">
+                                <label for="{{ form.supervisor.id_for_label }}">Assign Supervisor</label>
+                                {{ form.supervisor }}
+                                <small class="edit-hint">Select the Supervisor responsible for this Inspector.</small>
+                                {% for error in form.supervisor.errors %}
+                                    <div class="edit-error">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                    </div>
+                </section>
+
+            </div>
+
+            <div class="edit-bottom-row">
+                <div class="edit-access-panel">
+                    <div>
+                        <strong>QC Access Active</strong>
+                        <small>Allow this account to access the QC system.</small>
+                    </div>
+                    {{ form.is_active_qc }}
+                </div>
+
+                {% for error in form.is_active_qc.errors %}
+                    <div class="edit-error">{{ error }}</div>
+                {% endfor %}
+
+                <div class="edit-actions">
+                    <a href="{% url 'user_list' %}" class="edit-btn edit-btn-secondary">Cancel</a>
+                    <button type="submit" class="edit-btn edit-btn-primary">Save Changes</button>
+                </div>
+            </div>
+
+        </form>
+    </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const roleField = document.getElementById("id_role");
+    const supervisorField = document.getElementById("edit-supervisor-field");
+
+    if (!roleField || !supervisorField) return;
+
+    function toggleSupervisorField() {
+        supervisorField.style.display =
+            roleField.value === "INSPECTOR" ? "block" : "none";
+    }
+
+    roleField.addEventListener("change", toggleSupervisorField);
+    toggleSupervisorField();
+});
+</script>
+
+{% endblock %}
