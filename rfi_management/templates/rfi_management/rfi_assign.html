@@ -1,133 +1,349 @@
+
 {% extends "rfi_management/base.html" %}
 
 {% block title %}Assign RFI {{ rfi.rfi_number }}{% endblock %}
 
 {% block content %}
 
-<div class="page-header">
+<style>
+    .assign-page {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding-bottom: 24px;
+    }
 
-    <div>
-        <h1>Assign RFI</h1>
+    .assign-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 22px;
+    }
 
-        <p>
-            Assign RFI {{ rfi.rfi_number }} to a QC Inspector.
-        </p>
+    .assign-header h1 {
+        margin: 0 0 5px;
+        font-size: 25px;
+    }
+
+    .assign-header p {
+        margin: 0;
+        color: var(--text-muted, #64748b);
+        font-size: 13px;
+    }
+
+    .assign-card {
+        background: var(--card-bg, #fff);
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: 12px;
+        padding: 22px;
+        margin-bottom: 18px;
+    }
+
+    .assign-card-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 18px;
+    }
+
+    .assign-card-heading h2 {
+        margin: 0;
+        font-size: 17px;
+    }
+
+    .rfi-summary-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .rfi-summary-item {
+        background: var(--surface-bg, #f8fafc);
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: 8px;
+        padding: 12px 14px;
+        min-width: 0;
+    }
+
+    .rfi-summary-item.full-width {
+        grid-column: 1 / -1;
+    }
+
+    .rfi-summary-label {
+        display: block;
+        color: var(--text-muted, #64748b);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: .45px;
+        text-transform: uppercase;
+        margin-bottom: 6px;
+    }
+
+    .rfi-summary-value {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-color, #1e293b);
+        overflow-wrap: anywhere;
+    }
+
+    .assignment-description {
+        color: var(--text-muted, #64748b);
+        font-size: 13px;
+        margin: -8px 0 20px;
+    }
+
+    .assign-form-group {
+        margin-bottom: 18px;
+    }
+
+    .assign-form-group label {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 8px;
+    }
+
+    .assign-form-group select,
+    .assign-form-group textarea {
+        width: 100%;
+        box-sizing: border-box;
+        border: 1px solid var(--border-color, #cbd5e1);
+        border-radius: 8px;
+        padding: 11px 12px;
+        font: inherit;
+        font-size: 13px;
+        background: var(--input-bg, #fff);
+        color: var(--text-color, #1e293b);
+    }
+
+    .assign-form-group select {
+        min-height: 44px;
+    }
+
+    .assign-form-group textarea {
+        min-height: 95px;
+        resize: vertical;
+    }
+
+    .assign-form-group select:focus,
+    .assign-form-group textarea:focus {
+        outline: none;
+        border-color: var(--primary-color, #2563eb);
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, .10);
+    }
+
+    .assign-help-text {
+        display: block;
+        color: var(--text-muted, #64748b);
+        font-size: 11px;
+        margin-top: 6px;
+    }
+
+    .assign-field-error {
+        color: #dc2626;
+        font-size: 12px;
+        margin-top: 6px;
+    }
+
+    .assign-form-error {
+        padding: 11px 13px;
+        border-radius: 8px;
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #b91c1c;
+        font-size: 13px;
+        margin-bottom: 16px;
+    }
+
+    .assign-actions {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 10px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border-color, #e2e8f0);
+    }
+
+    @media (max-width: 640px) {
+        .assign-page {
+            padding: 0 2px 20px;
+        }
+
+        .assign-header {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+
+        .assign-card {
+            padding: 16px;
+        }
+
+        .rfi-summary-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .rfi-summary-item.full-width {
+            grid-column: auto;
+        }
+
+        .assign-actions {
+            flex-direction: column-reverse;
+        }
+
+        .assign-actions .btn {
+            width: 100%;
+            text-align: center;
+            box-sizing: border-box;
+        }
+    }
+</style>
+
+<div class="assign-page">
+
+    <!-- Page Header -->
+    <div class="assign-header">
+        <div>
+            <h1>Assign RFI</h1>
+            <p>
+                Assign RFI {{ rfi.rfi_number }} to a QC Inspector.
+            </p>
+        </div>
+
+        <a href="{% url 'rfi_detail' rfi_id=rfi.id %}" class="btn">
+            ← RFI Details
+        </a>
     </div>
 
-    <a href="{% url 'rfi_detail' rfi_id=rfi.id %}" class="btn">
-        ← RFI Details
-    </a>
+    <!-- RFI Summary -->
+    <div class="assign-card">
 
-</div>
-
-
-<div class="card">
-
-    <h2>RFI Information</h2>
-
-    <div class="detail-grid">
-
-        <div>
-            <strong>RFI Number</strong>
-            <span>{{ rfi.rfi_number }}</span>
+        <div class="assign-card-heading">
+            <h2>RFI Summary</h2>
         </div>
 
-        <div>
-            <strong>Internal Reference</strong>
-            <span>{{ rfi.internal_reference }}</span>
-        </div>
+        <div class="rfi-summary-grid">
 
-        <div>
-            <strong>Contractor</strong>
-            <span>{{ rfi.contractor }}</span>
-        </div>
-
-        <div>
-            <strong>Current Status</strong>
-            <span>{{ rfi.get_status_display }}</span>
-        </div>
-
-        <div>
-            <strong>Inspection Planned Period</strong>
-            <span>
-                {{ rfi.current_planned_start|date:"d M Y" }}
-                –
-                {{ rfi.current_planned_end|date:"d M Y" }}
-            </span>
-        </div>
-
-    </div>
-
-</div>
-
-
-<div class="card">
-
-    <h2>Assignment</h2>
-
-    <form method="post">
-
-        {% csrf_token %}
-
-        <div class="form-group">
-
-            <label for="{{ form.inspector.id_for_label }}">
-                QC Inspector
-            </label>
-
-            {{ form.inspector }}
-
-            {% for error in form.inspector.errors %}
-                <div class="field-error">
-                    {{ error }}
-                </div>
-            {% endfor %}
-
-        </div>
-
-
-        <div class="form-group">
-
-            <label for="{{ form.reason.id_for_label }}">
-                Assignment Note
-            </label>
-
-            {{ form.reason }}
-
-            {% for error in form.reason.errors %}
-                <div class="field-error">
-                    {{ error }}
-                </div>
-            {% endfor %}
-
-        </div>
-
-
-        {% if form.non_field_errors %}
-            <div class="field-error">
-                {% for error in form.non_field_errors %}
-                    {{ error }}
-                {% endfor %}
+            <div class="rfi-summary-item">
+                <span class="rfi-summary-label">RFI Number</span>
+                <span class="rfi-summary-value">
+                    {{ rfi.rfi_number }}
+                </span>
             </div>
-        {% endif %}
 
+            <div class="rfi-summary-item">
+                <span class="rfi-summary-label">Internal Reference</span>
+                <span class="rfi-summary-value">
+                    {{ rfi.internal_reference }}
+                </span>
+            </div>
 
-        <div class="form-actions">
+            <div class="rfi-summary-item">
+                <span class="rfi-summary-label">Contractor</span>
+                <span class="rfi-summary-value">
+                    {{ rfi.contractor }}
+                </span>
+            </div>
 
-            <a
-                href="{% url 'rfi_detail' rfi_id=rfi.id %}"
-                class="btn"
-            >
-                Cancel
-            </a>
+            <div class="rfi-summary-item">
+                <span class="rfi-summary-label">Current Status</span>
+                <span class="rfi-summary-value">
+                    {{ rfi.get_status_display }}
+                </span>
+            </div>
 
-            <button type="submit" class="btn btn-primary">
-                Assign RFI
-            </button>
+            <div class="rfi-summary-item full-width">
+                <span class="rfi-summary-label">
+                    Inspection Planned Period
+                </span>
+                <span class="rfi-summary-value">
+                    {{ rfi.current_planned_start|date:"d M Y" }}
+                    –
+                    {{ rfi.current_planned_end|date:"d M Y" }}
+                </span>
+            </div>
 
         </div>
+    </div>
 
-    </form>
+    <!-- Assignment Form -->
+    <div class="assign-card">
+
+        <div class="assign-card-heading">
+            <h2>Assignment Details</h2>
+        </div>
+
+        <p class="assignment-description">
+            Select the QC Inspector responsible for carrying out this inspection.
+        </p>
+
+        <form method="post">
+            {% csrf_token %}
+
+            <div class="assign-form-group">
+
+                <label for="{{ form.inspector.id_for_label }}">
+                    QC Inspector <span style="color:#dc2626;">*</span>
+                </label>
+
+                {{ form.inspector }}
+
+                {% for error in form.inspector.errors %}
+                    <div class="assign-field-error">
+                        {{ error }}
+                    </div>
+                {% endfor %}
+
+            </div>
+
+            <div class="assign-form-group">
+
+                <label for="{{ form.reason.id_for_label }}">
+                    Assignment Note
+                </label>
+
+                {{ form.reason }}
+
+                <span class="assign-help-text">
+                    Optional: Include any specific instructions or information
+                    relevant to this assignment.
+                </span>
+
+                {% for error in form.reason.errors %}
+                    <div class="assign-field-error">
+                        {{ error }}
+                    </div>
+                {% endfor %}
+
+            </div>
+
+            {% if form.non_field_errors %}
+                <div class="assign-form-error">
+                    {% for error in form.non_field_errors %}
+                        {{ error }}
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <div class="assign-actions">
+
+                <a
+                    href="{% url 'rfi_detail' rfi_id=rfi.id %}"
+                    class="btn"
+                >
+                    Cancel
+                </a>
+
+                <button type="submit" class="btn btn-primary">
+                    Assign RFI
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
 
 </div>
 
