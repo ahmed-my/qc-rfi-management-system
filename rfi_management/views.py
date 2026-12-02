@@ -214,7 +214,11 @@ def dashboard_view(request):
         context["rfi_status_cards"] = [
             {
                 "status": status,
-                "label": label,
+                "label": (
+                    "Closed with PL"
+                    if status == RFI.Status.AWAITING_PUNCH
+                    else label
+                ),
                 "count": status_counts.get(status, 0),
             }
             for status, label in RFI.Status.choices
