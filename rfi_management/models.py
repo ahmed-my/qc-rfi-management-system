@@ -77,7 +77,7 @@ class RFI(models.Model):
         SCHEDULED = "SCHEDULED", "Scheduled"
         OVERDUE = "OVERDUE", "Overdue"
         UNDER_INSPECTION = "UNDER_INSPECTION", "Under Inspection"
-        AWAITING_PUNCH = "AWAITING_PUNCH", "Awaiting Punch List"
+        AWAITING_PUNCH = "AWAITING_PUNCH", "Closed with PL"
         FOLLOW_UP = "FOLLOW_UP", "Follow-up Required"
         RETURNED = "RETURNED", "Returned to Construction"
         REJECTED = "REJECTED", "Rejected"
