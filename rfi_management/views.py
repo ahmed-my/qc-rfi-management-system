@@ -711,7 +711,11 @@ def inspector_workload_view(request):
             status_cards = [
                 {
                     "status": status,
-                    "label": label,
+                    "label": (
+                        "Closed with PL"
+                        if status == RFI.Status.AWAITING_PUNCH
+                        else label
+                    ),
                     "count": assigned_rfis.filter(
                         status=status
                     ).count(),
