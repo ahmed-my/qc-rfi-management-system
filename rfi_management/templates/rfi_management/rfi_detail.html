@@ -969,21 +969,25 @@
                                 </td>
 
                                 <td class="rfi-table-actions">
-                                    {% if inspection.overall_result == "PARTIALLY_ACCEPTED" and rfi.status == "AWAITING_PUNCH" %}
+                                    {% if rfi.status == "AWAITING_PUNCH" %}
+                                        {% if inspection.overall_result == "PARTIALLY_ACCEPTED" or inspection.overall_result == "ACCEPTED_WITH_PUNCH_LIST" %}
 
-                                        {% with existing_punch_list=inspection.punch_lists.all|first %}
-                                            {% if existing_punch_list %}
-                                                <a
-                                                    href="{% url 'punch_list_detail' punch_list_id=existing_punch_list.id %}"
-                                                    class="btn"
-                                                >
-                                                    Open Punch List
-                                                </a>
-                                            {% else %}
-                                                —
-                                            {% endif %}
-                                        {% endwith %}
+                                            {% with existing_punch_list=inspection.punch_lists.all|first %}
+                                                {% if existing_punch_list %}
+                                                    <a
+                                                        href="{% url 'punch_list_detail' punch_list_id=existing_punch_list.id %}"
+                                                        class="btn"
+                                                    >
+                                                        Open Punch List
+                                                    </a>
+                                                {% else %}
+                                                    —
+                                                {% endif %}
+                                            {% endwith %}
 
+                                        {% else %}
+                                            —
+                                        {% endif %}
                                     {% else %}
                                         —
                                     {% endif %}
