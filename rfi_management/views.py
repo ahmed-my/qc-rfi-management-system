@@ -16,7 +16,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.db import transaction, IntegrityError
 
-from django.db.models import Count, Max, Q, Sum
+from django.db.models import Count, Max, Q, Sum, OuterRef, Subquery
 
 from .forms import (
     LoginForm,
@@ -2247,6 +2247,10 @@ def inspector_rfi_list_view(request):
     result_filter = request.GET.get("result", "").strip()
     status_filter = request.GET.get("status", "").strip()
 
+    latest_inspection = Inspection.objects.filter(
+        rfi=OuterRef("pk")
+    ).order_by("-inspection_number")
+
     assigned_rfis = (
         RFI.objects.filter(
             Q(created_by=request.user)
@@ -2256,6 +2260,11 @@ def inspector_rfi_list_view(request):
             )
         )
         .select_related("created_by")
+        .annotate(
+            latest_start_time=Subquery(
+                latest_inspection.values("start_time")[:1]
+            )
+        )
         .distinct()
         .order_by(
             "current_planned_start",

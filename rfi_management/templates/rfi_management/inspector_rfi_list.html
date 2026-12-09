@@ -504,8 +504,8 @@
                             </td>
 
                             <td>
-                                {% if rfi.planned_time %}
-                                    {{ rfi.planned_time|time:"H:i" }}
+                                {% if rfi.latest_start_time %}
+                                    {{ rfi.latest_start_time|time:"H:i" }}
                                 {% else %}
                                     —
                                 {% endif %}
