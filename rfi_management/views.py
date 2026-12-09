@@ -2772,6 +2772,14 @@ def inspection_detail_view(request, inspection_id):
 
                 inspection = form.save()
 
+                if inspection.overall_result in [
+                    Inspection.ExecutionResult.ACCEPTED,
+                    Inspection.ExecutionResult.ACCEPTED_WITH_PUNCH_LIST,
+                    Inspection.ExecutionResult.PARTIALLY_ACCEPTED,
+                ]:
+                    inspection.completed_at = timezone.now()
+                    inspection.save(update_fields=["completed_at"])
+
                 for item_form_data in item_forms:
                     item = item_form_data["item"]
                     item_form = item_form_data["form"]
@@ -3514,5 +3522,131 @@ def change_own_password_view(request):
         "rfi_management/change_own_password.html",
         {
             "form": form,
+        },
+    )
+
+
+@login_required
+def inspector_rfi_closure_report_view(request):
+    """
+    Show an Inspector's RFIs completed within a selected
+    day, week or month.
+    """
+
+    profile = getattr(request.user, "profile", None)
+
+    if profile is None or profile.role != UserProfile.Role.INSPECTOR:
+        messages.error(
+            request,
+            "Only Inspectors can access the RFI Closure Report.",
+        )
+        return redirect("dashboard")
+
+    period = request.GET.get("period", "day")
+    selected_date_value = request.GET.get("date", "")
+
+    try:
+        selected_date = (
+            date.fromisoformat(selected_date_value)
+            if selected_date_value
+            else timezone.localdate()
+        )
+    except ValueError:
+        selected_date = timezone.localdate()
+
+    if period not in ["day", "week", "month"]:
+        period = "day"
+
+    if period == "week":
+        start_date = selected_date - timedelta(
+            days=selected_date.weekday()
+        )
+        end_date = start_date + timedelta(days=6)
+        period_label = (
+            f"Week: {start_date.strftime('%d %b %Y')} "
+            f"to {end_date.strftime('%d %b %Y')}"
+        )
+
+    elif period == "month":
+        start_date = selected_date.replace(day=1)
+
+        if start_date.month == 12:
+            end_date = start_date.replace(
+                year=start_date.year + 1,
+                month=1,
+                day=1,
+            ) - timedelta(days=1)
+        else:
+            end_date = start_date.replace(
+                month=start_date.month + 1,
+                day=1,
+            ) - timedelta(days=1)
+
+        period_label = selected_date.strftime("%B %Y")
+
+    else:
+        start_date = selected_date
+        end_date = selected_date
+        period_label = selected_date.strftime("%d %B %Y")
+
+    qualifying_results = [
+        Inspection.ExecutionResult.ACCEPTED,
+        Inspection.ExecutionResult.ACCEPTED_WITH_PUNCH_LIST,
+        Inspection.ExecutionResult.PARTIALLY_ACCEPTED,
+    ]
+
+    inspections = Inspection.objects.filter(
+        inspector=request.user,
+        overall_result__in=qualifying_results,
+    ).select_related("rfi").filter(
+        Q(
+            completed_at__date__gte=start_date,
+            completed_at__date__lte=end_date,
+        )
+        | Q(
+            completed_at__isnull=True,
+            inspection_date__gte=start_date,
+            inspection_date__lte=end_date,
+        )
+    )
+
+    # Calculate the effective closure date and sort newest first.
+    inspection_records = []
+
+    for inspection in inspections:
+        inspection.report_closure_date = (
+            inspection.completed_at.date()
+            if inspection.completed_at
+            else inspection.inspection_date
+        )
+        inspection_records.append(inspection)
+
+    inspection_records.sort(
+        key=lambda item: (
+            item.report_closure_date,
+            item.id,
+        ),
+        reverse=True,
+    )
+
+    # Count each RFI only once within the selected period.
+    unique_rfis = {}
+    for inspection in inspection_records:
+        if inspection.rfi_id not in unique_rfis:
+            unique_rfis[inspection.rfi_id] = inspection
+
+    closed_inspections = list(unique_rfis.values())
+
+    return render(
+        request,
+        "rfi_management/inspector_rfi_closure_report.html",
+        {
+            "period": period,
+            "selected_date": selected_date,
+            "start_date": start_date,
+            "end_date": end_date,
+            "period_label": period_label,
+            "closed_inspections": closed_inspections,
+            "total_closed": len(closed_inspections),
         },
     )

@@ -16,6 +16,7 @@ from .views import (
     inspector_rfi_list_view,
     start_inspection_view,
     inspection_detail_view,
+    inspector_rfi_closure_report_view,
     punch_list_detail_view,
     punch_item_create_view,
     punch_item_edit_view,
@@ -88,6 +89,12 @@ urlpatterns = [
         inspector_rfi_list_view,
         name="inspector_rfi_list",
         ),
+
+    path(
+        "inspector/rfi-closure-report/",
+        inspector_rfi_closure_report_view,
+        name="inspector_rfi_closure_report",
+    ),
 
     path(
         "users/create/",

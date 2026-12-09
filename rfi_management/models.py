@@ -465,6 +465,11 @@ class Inspection(models.Model):
         blank=True
     )
 
+    completed_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
     remarks = models.TextField(
         blank=True
     )

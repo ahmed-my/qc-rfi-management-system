@@ -1,0 +1,602 @@
+
+{% extends "rfi_management/base.html" %}
+
+{% block title %}RFI Closure Report | QC RFI Management{% endblock %}
+
+{% block content %}
+<style>
+    .closure-report {
+        width: 100%;
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 10px 0 30px;
+        color: #172033;
+    }
+
+    /* Page heading */
+    .cr-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        padding: 25px 28px;
+        margin-bottom: 22px;
+        border-radius: 12px;
+        color: #fff;
+        background: linear-gradient(120deg, #142b49, #28547f);
+    }
+
+    .cr-header h1 {
+        margin: 0 0 5px;
+        font-size: 23px;
+        font-weight: 750;
+        color: #fff;
+    }
+
+    .cr-header p {
+        margin: 0;
+        color: #d6e3f1;
+        font-size: 13px;
+    }
+
+    .cr-header-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        width: 52px;
+        height: 52px;
+        border-radius: 12px;
+        background: rgba(255,255,255,.12);
+        font-size: 25px;
+    }
+
+    /* Shared cards */
+    .cr-card {
+        min-width: 0;
+        margin-bottom: 20px;
+        border: 1px solid #e2e8f0;
+        border-radius: 11px;
+        background: #fff;
+        box-shadow: 0 3px 12px rgba(15,23,42,.035);
+        overflow: hidden;
+    }
+
+    .cr-card-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 17px 21px;
+        border-bottom: 1px solid #edf1f5;
+    }
+
+    .cr-card-heading h2 {
+        margin: 0;
+        color: #1e293b;
+        font-size: 15px;
+        font-weight: 750;
+    }
+
+    .cr-card-body {
+        padding: 20px 21px;
+    }
+
+    /* Filters */
+    .cr-filter-grid {
+        display: grid;
+        grid-template-columns: minmax(160px, .9fr) minmax(220px, 1.3fr) auto;
+        align-items: end;
+        gap: 16px;
+    }
+
+    .cr-field {
+        min-width: 0;
+    }
+
+    .cr-field label {
+        display: block;
+        margin-bottom: 7px;
+        color: #475569;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .cr-control {
+        display: block;
+        width: 100%;
+        height: 43px;
+        padding: 9px 12px;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        background: #fff;
+        color: #1e293b;
+        font: inherit;
+        font-size: 13px;
+    }
+
+    .cr-control:focus {
+        border-color: #2563eb;
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(37,99,235,.1);
+    }
+
+    .cr-actions {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        flex-wrap: wrap;
+    }
+
+    .cr-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 43px;
+        padding: 9px 17px;
+        border: 1px solid transparent;
+        border-radius: 7px;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 700;
+        text-decoration: none;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: .18s ease;
+    }
+
+    .cr-btn-primary {
+        background: #2457a6;
+        color: #fff;
+        border-color: #2457a6;
+    }
+
+    .cr-btn-primary:hover {
+        background: #193f7d;
+        color: #fff;
+    }
+
+    .cr-btn-reset {
+        background: #fff;
+        color: #475569;
+        border-color: #cbd5e1;
+    }
+
+    .cr-btn-reset:hover {
+        background: #f1f5f9;
+        color: #1e293b;
+    }
+
+    .cr-filter-help {
+        margin: 13px 0 0;
+        color: #8491a3;
+        font-size: 11px;
+    }
+
+    /* Summary */
+    .cr-summary-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+        margin-bottom: 20px;
+    }
+
+    .cr-summary-card {
+        position: relative;
+        min-width: 0;
+        padding: 21px 23px;
+        border: 1px solid #e2e8f0;
+        border-radius: 11px;
+        background: #fff;
+        box-shadow: 0 3px 12px rgba(15,23,42,.035);
+    }
+
+    .cr-summary-card:first-child {
+        border-left: 4px solid #2457a6;
+    }
+
+    .cr-summary-label {
+        color: #64748b;
+        font-size: 11px;
+        font-weight: 750;
+        letter-spacing: .55px;
+        text-transform: uppercase;
+    }
+
+    .cr-summary-number {
+        margin: 7px 0 3px;
+        color: #19385d;
+        font-size: 35px;
+        font-weight: 800;
+        line-height: 1.15;
+    }
+
+    .cr-summary-period {
+        margin: 10px 0 2px;
+        color: #19385d;
+        font-size: 20px;
+        font-weight: 750;
+        line-height: 1.3;
+    }
+
+    .cr-summary-note {
+        margin: 5px 0 0;
+        color: #8491a3;
+        font-size: 11px;
+    }
+
+    /* Records table */
+    .cr-count {
+        display: inline-flex;
+        align-items: center;
+        padding: 5px 10px;
+        border-radius: 20px;
+        background: #edf3fa;
+        color: #34516f;
+        font-size: 11px;
+        font-weight: 750;
+        white-space: nowrap;
+    }
+
+    .cr-table-wrap {
+        width: 100%;
+        overflow-x: auto;
+    }
+
+    .cr-table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+    }
+
+    .cr-table th {
+        padding: 13px 18px;
+        border-bottom: 1px solid #e2e8f0;
+        background: #f6f8fb;
+        color: #64748b;
+        font-size: 10px;
+        font-weight: 750;
+        letter-spacing: .55px;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .cr-table td {
+        padding: 15px 18px;
+        border-bottom: 1px solid #edf1f5;
+        color: #475569;
+        font-size: 13px;
+        vertical-align: middle;
+    }
+
+    .cr-table tbody tr:last-child td {
+        border-bottom: none;
+    }
+
+    .cr-table tbody tr:hover {
+        background: #f8fafc;
+    }
+
+    .cr-rfi-number {
+        color: #2457a6;
+        font-weight: 750;
+    }
+
+    .cr-result {
+        display: inline-flex;
+        align-items: center;
+        padding: 6px 10px;
+        border-radius: 20px;
+        font-size: 10px;
+        font-weight: 750;
+        white-space: nowrap;
+    }
+
+    .cr-accepted {
+        background: #dcfce7;
+        color: #166534;
+    }
+
+    .cr-punch {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .cr-partial {
+        background: #dbeafe;
+        color: #1e40af;
+    }
+
+    /* Empty state */
+    .cr-empty {
+        padding: 38px 18px;
+        text-align: center;
+    }
+
+    .cr-empty-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 48px;
+        height: 48px;
+        margin: 0 auto 13px;
+        border-radius: 50%;
+        background: #f1f5f9;
+        color: #8292a8;
+        font-size: 22px;
+    }
+
+    .cr-empty h3 {
+        margin: 0 0 6px;
+        color: #334155;
+        font-size: 14px;
+        font-weight: 750;
+    }
+
+    .cr-empty p {
+        margin: 0;
+        color: #8491a3;
+        font-size: 12px;
+    }
+
+    /* Responsive layout */
+    @media (max-width: 850px) {
+        .cr-filter-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .cr-actions {
+            grid-column: 1 / -1;
+        }
+    }
+
+    @media (max-width: 600px) {
+        .closure-report {
+            padding-top: 4px;
+        }
+
+        .cr-header {
+            padding: 20px;
+        }
+
+        .cr-header h1 {
+            font-size: 19px;
+        }
+
+        .cr-header-icon {
+            width: 43px;
+            height: 43px;
+            font-size: 20px;
+        }
+
+        .cr-filter-grid,
+        .cr-summary-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .cr-actions {
+            grid-column: auto;
+        }
+
+        .cr-actions .cr-btn {
+            flex: 1;
+        }
+
+        .cr-card-body {
+            padding: 16px;
+        }
+
+        .cr-summary-card {
+            padding: 18px;
+        }
+
+        .cr-summary-number {
+            font-size: 30px;
+        }
+
+        .cr-summary-period {
+            font-size: 17px;
+        }
+
+        .cr-table th,
+        .cr-table td {
+            padding: 12px;
+        }
+    }
+</style>
+
+<div class="closure-report">
+
+    <!-- Page Header -->
+    <section class="cr-header">
+        <div>
+            <h1>RFI Closure Report</h1>
+            <p>
+                Monitor your completed RFIs across daily, weekly and monthly periods.
+            </p>
+        </div>
+
+        <div class="cr-header-icon" aria-hidden="true">
+            &#128202;
+        </div>
+    </section>
+
+    <!-- Report Filters -->
+    <section class="cr-card">
+        <div class="cr-card-heading">
+            <h2>Report Filters</h2>
+        </div>
+
+        <div class="cr-card-body">
+            <form method="get">
+                <div class="cr-filter-grid">
+
+                    <div class="cr-field">
+                        <label for="period">Reporting Period</label>
+
+                        <select name="period" id="period" class="cr-control">
+                            <option value="day"
+                                {% if period == "day" %}selected{% endif %}>
+                                Daily
+                            </option>
+
+                            <option value="week"
+                                {% if period == "week" %}selected{% endif %}>
+                                Weekly
+                            </option>
+
+                            <option value="month"
+                                {% if period == "month" %}selected{% endif %}>
+                                Monthly
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="cr-field">
+                        <label for="date">Select Date</label>
+
+                        <input
+                            type="date"
+                            name="date"
+                            id="date"
+                            class="cr-control"
+                            value="{{ selected_date|date:'Y-m-d' }}"
+                            required
+                        >
+                    </div>
+
+                    <div class="cr-actions">
+                        <button type="submit" class="cr-btn cr-btn-primary">
+                            Generate Report
+                        </button>
+
+                        <a
+                            href="{% url 'inspector_rfi_closure_report' %}"
+                            class="cr-btn cr-btn-reset"
+                        >
+                            Reset
+                        </a>
+                    </div>
+
+                </div>
+
+                <p class="cr-filter-help">
+                    For weekly and monthly reports, select any date within the period.
+                </p>
+            </form>
+        </div>
+    </section>
+
+    <!-- Summary Cards -->
+    <section class="cr-summary-grid">
+
+        <div class="cr-summary-card">
+            <div class="cr-summary-label">Total RFIs Closed</div>
+
+            <div class="cr-summary-number">{{ total_closed }}</div>
+
+            <p class="cr-summary-note">
+                Number of unique RFIs completed
+            </p>
+        </div>
+
+        <div class="cr-summary-card">
+            <div class="cr-summary-label">Reporting Period</div>
+
+            <div class="cr-summary-period">{{ period_label }}</div>
+
+            <p class="cr-summary-note">
+                Selected reporting range
+            </p>
+        </div>
+
+    </section>
+
+    <!-- Closure Records -->
+    <section class="cr-card">
+
+        <div class="cr-card-heading">
+            <div>
+                <h2>Closure Records</h2>
+                <p class="cr-summary-note">
+                    RFIs completed within the selected period
+                </p>
+            </div>
+
+            <span class="cr-count">
+                {{ total_closed }} Record{{ total_closed|pluralize }}
+            </span>
+        </div>
+
+        {% if closed_inspections %}
+
+            <div class="cr-table-wrap">
+                <table class="cr-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 75px;">S/N</th>
+                            <th>RFI Number</th>
+                            <th>Closure Date</th>
+                            <th>Inspection Result</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for inspection in closed_inspections %}
+                            <tr>
+                                <td>{{ forloop.counter }}</td>
+
+                                <td>
+                                    <span class="cr-rfi-number">
+                                        {{ inspection.rfi.rfi_number }}
+                                    </span>
+                                </td>
+
+                                <td>
+                                    {{ inspection.report_closure_date|date:"d M Y" }}
+                                </td>
+
+                                <td>
+                                    {% if inspection.overall_result == "ACCEPTED" %}
+                                        <span class="cr-result cr-accepted">
+                                            Accepted
+                                        </span>
+
+                                    {% elif inspection.overall_result == "ACCEPTED_WITH_PUNCH_LIST" %}
+                                        <span class="cr-result cr-punch">
+                                            Accepted with Punch List
+                                        </span>
+
+                                    {% elif inspection.overall_result == "PARTIALLY_ACCEPTED" %}
+                                        <span class="cr-result cr-partial">
+                                            Partially Accepted
+                                        </span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+        {% else %}
+
+            <div class="cr-empty">
+                <div class="cr-empty-icon" aria-hidden="true">
+                    &#128197;
+                </div>
+
+                <h3>No Closed RFIs Found</h3>
+
+                <p>
+                    There are no completed RFIs for the selected reporting period.
+                    Try another date or reporting period.
+                </p>
+            </div>
+
+        {% endif %}
+
+    </section>
+
+</div>
+{% endblock %}
