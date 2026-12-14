@@ -426,115 +426,136 @@
             RFI Register
         </a>
     </header>
-
     <section class="rfi-create-card" aria-labelledby="rfi-create-form-title">
-        <div class="rfi-create-card-header">
-            <h2 id="rfi-create-form-title">RFI Registration Details</h2>
-            <p>Enter the RFI reference, receipt date, planned inspection period and activity.</p>
-        </div>
 
-        <form method="post" class="rfi-create-form">
-            {% csrf_token %}
+        {% if returned_rfi %}
 
-            {% if form.non_field_errors %}
+            <div class="rfi-create-form">
+
                 <div class="rfi-create-errors" role="alert">
-                    {{ form.non_field_errors }}
-                </div>
-            {% endif %}
+                    <strong>This RFI has already been registered.</strong>
 
-            <!-- SECTION 01: RFI REGISTRATION DETAILS -->
-            <div class="rfi-section">
+                    <p>
+                        RFI {{ returned_rfi.rfi_number }} has been returned
+                        to its Supervisor. Do not register it again.
+                    </p>
 
-                <div class="rfi-section-heading">
-                    <div class="rfi-section-number">01</div>
-                    <div>
-                        <h3>RFI Registration Details</h3>
-                        <p>Basic identification and inspection scheduling information.</p>
-                    </div>
+                    <p>
+                        The existing RFI record and its history have been
+                        preserved. You should continue using this record.
+                    </p>
                 </div>
 
-                <div class="rfi-create-fields">
+                <div class="rfi-create-card-header">
+                    <h2 id="rfi-create-form-title">Existing RFI Record</h2>
+                    <p>
+                        Open the existing record to view its details,
+                        assignment and inspection history.
+                    </p>
+                </div>
 
-                    <div class="rfi-create-field">
-                        <label for="{{ form.rfi_number.id_for_label }}">RFI Number</label>
-                        {{ form.rfi_number }}
-                        {% for error in form.rfi_number.errors %}
-                            <div class="rfi-create-field-error">{{ error }}</div>
-                        {% endfor %}
-                    </div>
+                <div class="rfi-create-actions">
+                    {% if user.profile.role == "INSPECTOR" and user.profile.is_active_qc %}
+                        <form method="post" style="display: inline;">
+                            {% csrf_token %}
+                            <input
+                                type="hidden"
+                                name="rfi_number"
+                                value="{{ returned_rfi.rfi_number }}"
+                            >
+                            <input
+                                type="hidden"
+                                name="action"
+                                value="takeover_returned_rfi"
+                            >
 
-                    <div class="rfi-create-field">
-                        <label for="{{ form.date_received.id_for_label }}">Date Received</label>
-                        {{ form.date_received }}
-                        {% for error in form.date_received.errors %}
-                            <div class="rfi-create-field-error">{{ error }}</div>
-                        {% endfor %}
-                    </div>
+                            <button
+                                type="submit"
+                                class="rfi-create-button rfi-create-button-primary"
+                                onclick="return confirm('Are you sure you want to take over this returned RFI?');"
+                            >
+                                Take Over Returned RFI
+                            </button>
+                        </form>
+                    {% endif %}
 
-                    <div class="rfi-create-field">
-                        <label for="{{ form.original_planned_start.id_for_label }}">
-                            Inspection Planned Start
-                        </label>
-                        {{ form.original_planned_start }}
-                        {% for error in form.original_planned_start.errors %}
-                            <div class="rfi-create-field-error">{{ error }}</div>
-                        {% endfor %}
-                    </div>
+                    <a href="{% url 'rfi_list' %}" class="rfi-create-button">
+                        Back to RFI Register
+                    </a>
 
-                    <div class="rfi-create-field">
-                        <label for="{{ form.original_planned_end.id_for_label }}">
-                            Inspection Planned End
-                        </label>
-                        {{ form.original_planned_end }}
-                        {% for error in form.original_planned_end.errors %}
-                            <div class="rfi-create-field-error">{{ error }}</div>
-                        {% endfor %}
-                    </div>
+                    <a href="{% url 'rfi_detail' returned_rfi.id %}"
+                    class="rfi-create-button">
+                        Open Existing RFI
+                    </a>
 
                 </div>
+
             </div>
 
-            <div class="rfi-section-divider"></div>
+        {% else %}
 
-            <!-- SECTION 02: DOCUMENT REFERENCES -->
-            <div class="rfi-section">
+            <div class="rfi-create-card-header">
+                <h2 id="rfi-create-form-title">RFI Registration Details</h2>
+                <p>
+                    Enter the RFI reference, receipt date, planned inspection
+                    period and activity.
+                </p>
+            </div>
 
-                <div class="rfi-section-heading">
-                    <div class="rfi-section-number">02</div>
-                    <div>
-                        <h3>Document References</h3>
-                        <p>Optional document identification information from the contractor's RFI.</p>
+            <form method="post" class="rfi-create-form">
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                    <div class="rfi-create-errors" role="alert">
+                        {{ form.non_field_errors }}
                     </div>
-                </div>
+                {% endif %}
 
-                <div class="rfi-document-section">
-                    <div class="rfi-document-fields">
+                <!-- SECTION 01: RFI REGISTRATION DETAILS -->
+                <div class="rfi-section">
+
+                    <div class="rfi-section-heading">
+                        <div class="rfi-section-number">01</div>
+                        <div>
+                            <h3>RFI Registration Details</h3>
+                            <p>Basic identification and inspection scheduling information.</p>
+                        </div>
+                    </div>
+
+                    <div class="rfi-create-fields">
 
                         <div class="rfi-create-field">
-                            <label for="{{ form.itp_document.id_for_label }}">Document Code</label>
-                            {{ form.itp_document }}
-                            <small>Example: ELE-0306</small>
-                            {% for error in form.itp_document.errors %}
+                            <label for="{{ form.rfi_number.id_for_label }}">RFI Number</label>
+                            {{ form.rfi_number }}
+                            {% for error in form.rfi_number.errors %}
                                 <div class="rfi-create-field-error">{{ error }}</div>
                             {% endfor %}
                         </div>
 
                         <div class="rfi-create-field">
-                            <label for="{{ form.form_code.id_for_label }}">Form Code</label>
-                            {{ form.form_code }}
-                            <small>Example: FORM-ELE-604_A</small>
-                            {% for error in form.form_code.errors %}
+                            <label for="{{ form.date_received.id_for_label }}">Date Received</label>
+                            {{ form.date_received }}
+                            {% for error in form.date_received.errors %}
                                 <div class="rfi-create-field-error">{{ error }}</div>
                             {% endfor %}
                         </div>
 
                         <div class="rfi-create-field">
-                            <label for="{{ form.number_of_inspection_items.id_for_label }}">
-                                Number of Inspection Items
+                            <label for="{{ form.original_planned_start.id_for_label }}">
+                                Inspection Planned Start
                             </label>
-                            {{ form.number_of_inspection_items }}
-                            <small>Total number of items listed in the RFI.</small>
-                            {% for error in form.number_of_inspection_items.errors %}
+                            {{ form.original_planned_start }}
+                            {% for error in form.original_planned_start.errors %}
+                                <div class="rfi-create-field-error">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="rfi-create-field">
+                            <label for="{{ form.original_planned_end.id_for_label }}">
+                                Inspection Planned End
+                            </label>
+                            {{ form.original_planned_end }}
+                            {% for error in form.original_planned_end.errors %}
                                 <div class="rfi-create-field-error">{{ error }}</div>
                             {% endfor %}
                         </div>
@@ -542,41 +563,94 @@
                     </div>
                 </div>
 
-            </div>
+                <div class="rfi-section-divider"></div>
 
-            <div class="rfi-section-divider"></div>
+                <!-- SECTION 02: DOCUMENT REFERENCES -->
+                <div class="rfi-section">
 
-            <!-- SECTION 03: INSPECTION ACTIVITY -->
-            <div class="rfi-section">
-
-                <div class="rfi-section-heading">
-                    <div class="rfi-section-number">03</div>
-                    <div>
-                        <h3>Inspection Activity</h3>
-                        <p>Describe the inspection work requested by the contractor.</p>
+                    <div class="rfi-section-heading">
+                        <div class="rfi-section-number">02</div>
+                        <div>
+                            <h3>Document References</h3>
+                            <p>Optional document identification information from the contractor's RFI.</p>
+                        </div>
                     </div>
+
+                    <div class="rfi-document-section">
+                        <div class="rfi-document-fields">
+
+                            <div class="rfi-create-field">
+                                <label for="{{ form.itp_document.id_for_label }}">Document Code</label>
+                                {{ form.itp_document }}
+                                <small>Example: ELE-0306</small>
+                                {% for error in form.itp_document.errors %}
+                                    <div class="rfi-create-field-error">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+
+                            <div class="rfi-create-field">
+                                <label for="{{ form.form_code.id_for_label }}">Form Code</label>
+                                {{ form.form_code }}
+                                <small>Example: FORM-ELE-604_A</small>
+                                {% for error in form.form_code.errors %}
+                                    <div class="rfi-create-field-error">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+
+                            <div class="rfi-create-field">
+                                <label for="{{ form.number_of_inspection_items.id_for_label }}">
+                                    Number of Inspection Items
+                                </label>
+                                {{ form.number_of_inspection_items }}
+                                <small>Total number of items listed in the RFI.</small>
+                                {% for error in form.number_of_inspection_items.errors %}
+                                    <div class="rfi-create-field-error">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+
+                        </div>
+                    </div>
+
                 </div>
 
-                <div class="rfi-create-field">
-                    <label for="{{ form.inspection_activity.id_for_label }}">
-                        Inspection Activity
-                    </label>
-                    {{ form.inspection_activity }}
+                <div class="rfi-section-divider"></div>
 
-                    {% for error in form.inspection_activity.errors %}
-                        <div class="rfi-create-field-error">{{ error }}</div>
-                    {% endfor %}
+                <!-- SECTION 03: INSPECTION ACTIVITY -->
+                <div class="rfi-section">
+
+                    <div class="rfi-section-heading">
+                        <div class="rfi-section-number">03</div>
+                        <div>
+                            <h3>Inspection Activity</h3>
+                            <p>Describe the inspection work requested by the contractor.</p>
+                        </div>
+                    </div>
+
+                    <div class="rfi-create-field">
+                        <label for="{{ form.inspection_activity.id_for_label }}">
+                            Inspection Activity
+                        </label>
+                        {{ form.inspection_activity }}
+
+                        {% for error in form.inspection_activity.errors %}
+                            <div class="rfi-create-field-error">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
                 </div>
 
-            </div>
+                <div class="rfi-create-actions">
+                    <a href="{% url 'dashboard' %}" class="rfi-create-button">Cancel</a>
+                    <button type="submit" class="rfi-create-button rfi-create-button-primary">
+                        Register RFI
+                    </button>
+                </div>
 
-            <div class="rfi-create-actions">
-                <a href="{% url 'dashboard' %}" class="rfi-create-button">Cancel</a>
-                <button type="submit" class="rfi-create-button rfi-create-button-primary">
-                    Register RFI
-                </button>
-            </div>
-        </form>
+            </form>
+
+        {% endif %}
+
     </section>
+
 </div>
 {% endblock %}

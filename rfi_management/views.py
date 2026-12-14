@@ -1741,21 +1741,20 @@ def rfi_list_view(request):
         },
     )
 
+
+
+
 @login_required
 def rfi_create_view(request):
     """
-    Register a newly received RFI.
-
-    Only Supervisors and Administrators and Supervisor can register RFIs.
+    Register a new RFI or identify an existing RFI returned
+    to its responsible Supervisor.
     """
 
     profile = getattr(request.user, "profile", None)
 
     if profile is None:
-        messages.error(
-            request,
-            "Your account does not have a QC profile.",
-        )
+        messages.error(request, "Your account does not have a QC profile.")
         return redirect("login")
 
     if profile.role not in [
@@ -1764,39 +1763,214 @@ def rfi_create_view(request):
         UserProfile.Role.SUPERVISOR,
         UserProfile.Role.INSPECTOR,
     ]:
-        messages.error(
-            request,
-            "You do not have permission to register RFIs.",
-        )
+        messages.error(request, "You do not have permission to register RFIs.")
         return redirect("dashboard")
 
+    returned_rfi = None
+
     if request.method == "POST":
-        form = RFIRegistrationForm(request.POST)
+        submitted_number = request.POST.get("rfi_number", "").strip()
 
-        if form.is_valid():
-            rfi = form.save(commit=False)
+        existing_rfi = (
+            RFI.objects.filter(
+                rfi_number__iexact=submitted_number
+            ).first()
+            if submitted_number else None
+        )
 
-            rfi.created_by = request.user
+        if existing_rfi:
+            if existing_rfi.status == RFI.Status.RETURNED_TO_SUPERVISOR:
 
-            rfi.current_planned_start = rfi.original_planned_start
-            rfi.current_planned_end = rfi.original_planned_end
+                # Process direct takeover only when explicitly requested.
+                if request.POST.get("action") == "takeover_returned_rfi":
 
-            rfi.status = RFI.Status.RECEIVED
+                    if (
+                        profile.role != UserProfile.Role.INSPECTOR
+                        or not profile.is_active_qc
+                    ):
+                        messages.error(
+                            request,
+                            "Only an active QC Inspector can take over "
+                            "a returned RFI."
+                        )
+                        return redirect("rfi_create")
 
-            rfi.save()
+                    try:
+                        with transaction.atomic():
 
-            messages.success(
-                request,
-                f"RFI {rfi.internal_reference} registered successfully."
-            )
+                            locked_rfi = RFI.objects.select_for_update().get(
+                                pk=existing_rfi.pk
+                            )
 
-            return redirect("rfi_detail", rfi_id=rfi.id)
+                            if (
+                                locked_rfi.status
+                                != RFI.Status.RETURNED_TO_SUPERVISOR
+                            ):
+                                messages.error(
+                                    request,
+                                    "This RFI is no longer awaiting takeover."
+                                )
+                                return redirect(
+                                    "rfi_detail",
+                                    rfi_id=locked_rfi.id
+                                )
+
+                            latest_assignment = (
+                                locked_rfi.assignments
+                                .select_related(
+                                    "inspector__profile__supervisor"
+                                )
+                                .order_by("-assigned_at", "-pk")
+                                .first()
+                            )
+
+                            if not latest_assignment:
+                                messages.error(
+                                    request,
+                                    "The previous assignment could not be "
+                                    "identified. Please contact your Supervisor."
+                                )
+                                return redirect(
+                                    "rfi_detail",
+                                    rfi_id=locked_rfi.id
+                                )
+
+                            previous_inspector_profile = getattr(
+                                latest_assignment.inspector,
+                                "profile",
+                                None
+                            )
+
+                            responsible_supervisor = (
+                                previous_inspector_profile.supervisor
+                                if previous_inspector_profile
+                                else None
+                            )
+
+                            if (
+                                not responsible_supervisor
+                                or responsible_supervisor.role
+                                != UserProfile.Role.SUPERVISOR
+                            ):
+                                messages.error(
+                                    request,
+                                    "The responsible Supervisor could not "
+                                    "be identified."
+                                )
+                                return redirect(
+                                    "rfi_detail",
+                                    rfi_id=locked_rfi.id
+                                )
+
+                            if profile.supervisor_id != responsible_supervisor.id:
+                                messages.error(
+                                    request,
+                                    "You cannot take over this RFI because "
+                                    "it is not under your Supervisor."
+                                )
+                                return redirect(
+                                    "rfi_detail",
+                                    rfi_id=locked_rfi.id
+                                )
+
+                            if Assignment.objects.filter(
+                                rfi=locked_rfi,
+                                unassigned_at__isnull=True
+                            ).exists():
+                                messages.error(
+                                    request,
+                                    "This RFI already has an active assignment."
+                                )
+                                return redirect(
+                                    "rfi_detail",
+                                    rfi_id=locked_rfi.id
+                                )
+
+                            Assignment.objects.create(
+                                rfi=locked_rfi,
+                                inspector=request.user,
+                                assigned_by=request.user,
+                                reason=(
+                                    "Direct takeover of returned RFI by "
+                                    "an eligible Inspector."
+                                )
+                            )
+
+                            locked_rfi.status = RFI.Status.ASSIGNED
+                            locked_rfi.save(
+                                update_fields=["status", "updated_at"]
+                            )
+
+                            RFIHistory.objects.create(
+                                rfi=locked_rfi,
+                                user=request.user,
+                                action="RETURNED_RFI_TAKEN_OVER",
+                                description=(
+                                    f"RFI taken over directly by "
+                                    f"{request.user.get_full_name() or request.user.username}. "
+                                    f"Responsible Supervisor: "
+                                    f"{responsible_supervisor.user.get_full_name() or responsible_supervisor.user.username}."
+                                )
+                            )
+
+                        messages.success(
+                            request,
+                            f"RFI {existing_rfi.rfi_number} has been "
+                            "successfully assigned to you."
+                        )
+
+                        return redirect(
+                            "rfi_detail",
+                            rfi_id=existing_rfi.id
+                        )
+
+                    except IntegrityError:
+                        messages.error(
+                            request,
+                            "This RFI has already been assigned. "
+                            "Please refresh and check its current status."
+                        )
+                        return redirect("rfi_create")
+
+                returned_rfi = existing_rfi
+
+                # Do not bind or validate the registration form.
+                # This prevents duplicate-number validation errors.
+                form = RFIRegistrationForm(
+                    initial={"date_received": timezone.localdate()}
+                )
+
+            else:
+                messages.warning(
+                    request,
+                    f"RFI {existing_rfi.rfi_number} is already registered. "
+                    "Please check the existing record."
+                )
+                return redirect("rfi_detail", rfi_id=existing_rfi.id)
+
+        else:
+            form = RFIRegistrationForm(request.POST)
+
+            if form.is_valid():
+                rfi = form.save(commit=False)
+
+                rfi.created_by = request.user
+                rfi.current_planned_start = rfi.original_planned_start
+                rfi.current_planned_end = rfi.original_planned_end
+                rfi.status = RFI.Status.RECEIVED
+
+                rfi.save()
+
+                messages.success(
+                    request,
+                    f"RFI {rfi.internal_reference} registered successfully."
+                )
+
+                return redirect("rfi_detail", rfi_id=rfi.id)
 
     else:
         form = RFIRegistrationForm(
-            initial={
-                "date_received": timezone.localdate(),
-            }
+            initial={"date_received": timezone.localdate()}
         )
 
     return render(
@@ -1804,8 +1978,11 @@ def rfi_create_view(request):
         "rfi_management/rfi_create.html",
         {
             "form": form,
+            "returned_rfi": returned_rfi,
         },
     )
+
+
 
 @login_required
 def rfi_detail_view(request, rfi_id):
@@ -1872,6 +2049,8 @@ def rfi_detail_view(request, rfi_id):
         .order_by("-inspection_number")
     )
 
+    history = rfi.history.select_related("user").all()
+
     return render(
         request,
         "rfi_management/rfi_detail.html",
@@ -1881,6 +2060,7 @@ def rfi_detail_view(request, rfi_id):
             "active_assignment": active_assignment,
             "active_inspection": active_inspection,
             "inspections": inspections,
+            "history": history,
         },
     )
 
@@ -1914,6 +2094,58 @@ def rfi_assign_view(request, rfi_id):
         return redirect("dashboard")
 
     rfi = get_object_or_404(RFI, pk=rfi_id)
+
+    # Returned RFIs can only be reassigned by the
+    # current Supervisor of the previously assigned Inspector.
+    if rfi.status == RFI.Status.RETURNED_TO_SUPERVISOR:
+
+        latest_assignment = (
+            rfi.assignments
+            .select_related("inspector__profile__supervisor")
+            .order_by("-assigned_at", "-pk")
+            .first()
+        )
+
+        if latest_assignment is None:
+            messages.error(
+                request,
+                "This returned RFI has no assignment history. "
+                "Please contact the QC Administrator."
+            )
+            return redirect("rfi_detail", rfi_id=rfi.id)
+
+        inspector_profile = getattr(
+            latest_assignment.inspector,
+            "profile",
+            None,
+        )
+
+        responsible_supervisor = (
+            inspector_profile.supervisor
+            if inspector_profile
+            and inspector_profile.role == UserProfile.Role.INSPECTOR
+            else None
+        )
+
+        if (
+            responsible_supervisor is None
+            or responsible_supervisor.role != UserProfile.Role.SUPERVISOR
+        ):
+            messages.error(
+                request,
+                "The responsible Supervisor could not be established. "
+                "Please contact the QC Administrator."
+            )
+            return redirect("rfi_detail", rfi_id=rfi.id)
+
+        if request.user.id != responsible_supervisor.user_id:
+            messages.error(
+                request,
+                "Only the Supervisor responsible for the previously "
+                "assigned Inspector can reassign this returned RFI."
+            )
+            return redirect("rfi_detail", rfi_id=rfi.id)
+
 
     # Check whether the RFI already has an active assignment.
     active_assignment = (
@@ -2630,9 +2862,21 @@ def rfi_return_to_supervisor_view(request, rfi_id):
             reason = form.cleaned_data["reason"]
 
             with transaction.atomic():
+
+                # Close the returning Inspector's active assignment.
+                Assignment.objects.filter(
+                    rfi=rfi,
+                    inspector=request.user,
+                    unassigned_at__isnull=True,
+                ).update(
+                    unassigned_at=timezone.now()
+                )
+
+                # Update the RFI status.
                 rfi.status = RFI.Status.RETURNED_TO_SUPERVISOR
                 rfi.save(update_fields=["status", "updated_at"])
 
+                # Preserve the return event and its reason.
                 RFIHistory.objects.create(
                     rfi=rfi,
                     user=request.user,

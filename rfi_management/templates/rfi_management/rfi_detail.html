@@ -905,6 +905,79 @@
 
 
     <!-- =========================================================
+       6. RFI ACTIVITY HISTORY
+       ========================================================= -->
+
+    <section class="rfi-section">
+
+        <div class="rfi-section-header">
+            <div>
+                <h2>RFI Activity History</h2>
+                <p class="rfi-section-description">
+                    Workflow events recorded against this RFI, including returns to the supervisor.
+                </p>
+            </div>
+
+            <span class="rfi-section-count">
+                {{ history|length }}
+            </span>
+        </div>
+
+        {% if history %}
+
+            <div class="rfi-table-wrapper">
+                <table class="rfi-table">
+
+                    <thead>
+                        <tr>
+                            <th>Activity</th>
+                            <th>Performed By</th>
+                            <th>Date and Time</th>
+                            <th>Reason / Description</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for event in history %}
+                            <tr>
+                                <td class="rfi-table-primary">
+                                    {% if event.action == "RETURNED_TO_SUPERVISOR" %}
+                                        Returned to Supervisor
+                                    {% else %}
+                                        {{ event.get_action_display|default:event.action }}
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {{ event.user.get_full_name|default:event.user.username }}
+                                </td>
+
+                                <td>
+                                    {{ event.created_at|date:"d M Y, H:i" }}
+                                </td>
+
+                                <td>
+                                    {{ event.description|default:"—" }}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+
+                </table>
+            </div>
+
+        {% else %}
+
+            <div class="rfi-empty-state">
+                No additional RFI activity has been recorded.
+            </div>
+
+        {% endif %}
+
+    </section>
+
+
+    <!-- =========================================================
        6. INSPECTION HISTORY
        ========================================================= -->
 

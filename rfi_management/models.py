@@ -889,6 +889,14 @@ class Document(models.Model):
         blank=True,
     )
 
+    punch_item = models.ForeignKey(
+        "PunchItem",
+        on_delete=models.PROTECT,
+        related_name="documents",
+        null=True,
+        blank=True,
+    )
+
     file = models.FileField(
         upload_to="rfi_documents/%Y/%m/"
     )
