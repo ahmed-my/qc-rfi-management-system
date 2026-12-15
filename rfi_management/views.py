@@ -1668,6 +1668,47 @@ def rfi_list_view(request):
         "-created_at",
     )
 
+    # OWNER and ADMIN can view all RFIs.
+    if profile.role == UserProfile.Role.SUPERVISOR:
+
+        # Latest assignment determines the responsible Inspector.
+        # If no assignment exists, use the registering Inspector.
+        latest_assignment = Assignment.objects.filter(
+            rfi=OuterRef("pk")
+        ).order_by(
+            "-assigned_at",
+            "-pk"
+        )
+
+        rfis = rfis.annotate(
+            latest_assignment_id=Subquery(
+                latest_assignment.values("pk")[:1]
+            ),
+            latest_assignment_supervisor_id=Subquery(
+                latest_assignment.values(
+                    "inspector__profile__supervisor_id"
+                )[:1]
+            )
+        ).filter(
+            Q(latest_assignment_supervisor_id=profile.id)
+            | (
+                Q(latest_assignment_id__isnull=True)
+                & Q(created_by__profile__supervisor=profile)
+            )
+        )
+
+    elif profile.role == UserProfile.Role.INSPECTOR:
+
+        rfis = rfis.filter(
+            ~Q(status=RFI.Status.RETURNED_TO_SUPERVISOR)
+        ).filter(
+            Q(created_by=request.user)
+            | Q(
+                assignments__inspector=request.user,
+                assignments__unassigned_at__isnull=True,
+            )
+        ).distinct()
+
     if status_filter in dict(RFI.Status.choices):
         rfis = rfis.filter(status=status_filter)
     elif status_filter == "ONGOING":
@@ -1740,9 +1781,6 @@ def rfi_list_view(request):
             "status_filter": status_filter,
         },
     )
-
-
-
 
 @login_required
 def rfi_create_view(request):
@@ -1824,26 +1862,26 @@ def rfi_create_view(request):
                                 .first()
                             )
 
-                            if not latest_assignment:
-                                messages.error(
-                                    request,
-                                    "The previous assignment could not be "
-                                    "identified. Please contact your Supervisor."
+                            if latest_assignment:
+                                previous_inspector_profile = getattr(
+                                    latest_assignment.inspector,
+                                    "profile",
+                                    None
                                 )
-                                return redirect(
-                                    "rfi_detail",
-                                    rfi_id=locked_rfi.id
+                            else:
+                                previous_inspector_profile = getattr(
+                                    locked_rfi.created_by,
+                                    "profile",
+                                    None
                                 )
-
-                            previous_inspector_profile = getattr(
-                                latest_assignment.inspector,
-                                "profile",
-                                None
-                            )
 
                             responsible_supervisor = (
                                 previous_inspector_profile.supervisor
-                                if previous_inspector_profile
+                                if (
+                                    previous_inspector_profile
+                                    and previous_inspector_profile.role
+                                    == UserProfile.Role.INSPECTOR
+                                )
                                 else None
                             )
 
@@ -2011,13 +2049,50 @@ def rfi_detail_view(request, rfi_id):
         )
         return redirect("dashboard")
 
-    rfi = get_object_or_404(
+    rfi_queryset = (
         RFI.objects
         .select_related("created_by")
         .prefetch_related(
             "assignments__inspector",
             "assignments__assigned_by",
-        ),
+        )
+    )
+
+    if profile.role == UserProfile.Role.SUPERVISOR:
+
+        latest_assignment = Assignment.objects.filter(
+            rfi=OuterRef("pk")
+        ).order_by(
+            "-assigned_at",
+            "-pk",
+        ).values(
+            "inspector__profile__supervisor_id"
+        )[:1]
+
+        rfi_queryset = rfi_queryset.annotate(
+            latest_assignment_supervisor=Subquery(latest_assignment)
+        ).filter(
+            Q(latest_assignment_supervisor=profile.id)
+            | (
+                Q(latest_assignment_supervisor__isnull=True)
+                & Q(created_by__profile__supervisor=profile)
+            )
+        )
+
+    elif profile.role == UserProfile.Role.INSPECTOR:
+
+        rfi_queryset = rfi_queryset.filter(
+            ~Q(status=RFI.Status.RETURNED_TO_SUPERVISOR)
+        ).filter(
+            Q(created_by=request.user)
+            | Q(
+                assignments__inspector=request.user,
+                assignments__unassigned_at__isnull=True,
+            )
+        ).distinct()
+
+    rfi = get_object_or_404(
+        rfi_queryset,
         pk=rfi_id,
     )
 
@@ -2106,24 +2181,25 @@ def rfi_assign_view(request, rfi_id):
             .first()
         )
 
-        if latest_assignment is None:
-            messages.error(
-                request,
-                "This returned RFI has no assignment history. "
-                "Please contact the QC Administrator."
+        if latest_assignment:
+            inspector_profile = getattr(
+                latest_assignment.inspector,
+                "profile",
+                None,
             )
-            return redirect("rfi_detail", rfi_id=rfi.id)
-
-        inspector_profile = getattr(
-            latest_assignment.inspector,
-            "profile",
-            None,
-        )
+        else:
+            inspector_profile = getattr(
+                rfi.created_by,
+                "profile",
+                None,
+            )
 
         responsible_supervisor = (
             inspector_profile.supervisor
-            if inspector_profile
-            and inspector_profile.role == UserProfile.Role.INSPECTOR
+            if (
+                inspector_profile
+                and inspector_profile.role == UserProfile.Role.INSPECTOR
+            )
             else None
         )
 
