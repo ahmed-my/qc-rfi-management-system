@@ -2021,7 +2021,6 @@ def rfi_create_view(request):
     )
 
 
-
 @login_required
 def rfi_detail_view(request, rfi_id):
     """
@@ -2866,14 +2865,22 @@ def rfi_renew_period_view(request, rfi_id):
             new_end = form.cleaned_data["new_end"]
             reason = form.cleaned_data["reason"]
 
-            if new_start < timezone.localdate():
-                form.add_error("new_start", "The new start date cannot be in the past.")
+
+            if new_end < timezone.localdate():
+                form.add_error(
+                    "new_end",
+                    "The planned end date cannot be in the past."
+                )
             else:
                 with transaction.atomic():
+                    # Preserve the original period before updating the RFI.
+                    previous_start = rfi.current_planned_start
+                    previous_end = rfi.current_planned_end
+
                     RFIRenewal.objects.create(
                         rfi=rfi,
-                        previous_start=rfi.current_planned_start,
-                        previous_end=rfi.current_planned_end,
+                        previous_start=previous_start,
+                        previous_end=previous_end,
                         new_start=new_start,
                         new_end=new_end,
                         renewed_by=request.user,
@@ -2895,8 +2902,8 @@ def rfi_renew_period_view(request, rfi_id):
                         user=request.user,
                         action="INSPECTION_PERIOD_RENEWED",
                         description=(
-                            f"Previous period: {rfi.current_planned_start} to "
-                            f"{rfi.current_planned_end}. New period: {new_start} to "
+                            f"Previous period: {previous_start} to "
+                            f"{previous_end}. New period: {new_start} to "
                             f"{new_end}. Reason: {reason}"
                         ),
                     )
