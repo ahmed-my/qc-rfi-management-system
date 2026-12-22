@@ -436,8 +436,13 @@
                     <strong>This RFI has already been registered.</strong>
 
                     <p>
-                        RFI {{ returned_rfi.rfi_number }} has been returned
-                        to its Supervisor. Do not register it again.
+                        {% if returned_rfi.status == "RETURNED" %}
+                            RFI {{ returned_rfi.rfi_number }} has been returned
+                            to Construction. Do not register it again.
+                        {% else %}
+                            RFI {{ returned_rfi.rfi_number }} has been returned
+                            to its Supervisor. Do not register it again.
+                        {% endif %}
                     </p>
 
                     <p>
@@ -456,25 +461,17 @@
 
                 <div class="rfi-create-actions">
                     {% if user.profile.role == "INSPECTOR" and user.profile.is_active_qc %}
-                        <form method="post" style="display: inline;">
+                        <form method="POST">
                             {% csrf_token %}
-                            <input
-                                type="hidden"
-                                name="rfi_number"
-                                value="{{ returned_rfi.rfi_number }}"
-                            >
-                            <input
-                                type="hidden"
-                                name="action"
-                                value="takeover_returned_rfi"
-                            >
+                            <input type="hidden" name="rfi_number" value="{{ returned_rfi.rfi_number }}">
+                            <input type="hidden" name="action" value="takeover_returned_rfi">
 
-                            <button
-                                type="submit"
-                                class="rfi-create-button rfi-create-button-primary"
-                                onclick="return confirm('Are you sure you want to take over this returned RFI?');"
-                            >
-                                Take Over Returned RFI
+                            <button type="submit">
+                                {% if returned_rfi.status == "RETURNED" %}
+                                    Confirm Physical Handover & Take Over RFI
+                                {% else %}
+                                    Take Over Returned RFI
+                                {% endif %}
                             </button>
                         </form>
                     {% endif %}

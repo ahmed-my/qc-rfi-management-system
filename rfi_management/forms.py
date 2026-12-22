@@ -741,6 +741,7 @@ class ReturnToSupervisorForm(forms.Form):
     )
 
 
+
 class InspectionForm(forms.ModelForm):
 
     class Meta:
@@ -750,6 +751,7 @@ class InspectionForm(forms.ModelForm):
             "inspection_date",
             "start_time",
             "overall_result",
+            "return_reason",
             "remarks",
         ]
 
@@ -769,6 +771,13 @@ class InspectionForm(forms.ModelForm):
             "overall_result": forms.Select(
                 attrs={
                     "class": "form-control",
+                    "id": "id_overall_result",
+                }
+            ),
+            "return_reason": forms.Select(
+                attrs={
+                    "class": "form-control",
+                    "id": "id_return_reason",
                 }
             ),
             "remarks": forms.Textarea(
@@ -784,6 +793,7 @@ class InspectionForm(forms.ModelForm):
             "inspection_date": "Inspection Date",
             "start_time": "Start Time",
             "overall_result": "Inspection Result",
+            "return_reason": "Reason for Returning to Construction",
             "remarks": "Remarks",
         }
 
@@ -793,11 +803,41 @@ class InspectionForm(forms.ModelForm):
         self.fields["inspection_date"].required = True
         self.fields["start_time"].required = True
         self.fields["overall_result"].required = False
+        self.fields["return_reason"].required = False
+        self.fields["return_reason"].empty_label = (
+            "Select Reason for Return"
+        )
         self.fields["remarks"].required = False
 
         if self.instance and self.instance.pk:
             self.fields["inspection_date"].disabled = True
             self.fields["start_time"].disabled = True
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        overall_result = cleaned_data.get("overall_result")
+        return_reason = cleaned_data.get("return_reason")
+
+        if (
+            overall_result == Inspection.ExecutionResult.RETURNED
+            and not return_reason
+        ):
+            self.add_error(
+                "return_reason",
+                "Please select the reason for returning this RFI to Construction."
+            )
+
+        if (
+            overall_result != Inspection.ExecutionResult.RETURNED
+            and return_reason
+        ):
+            self.add_error(
+                "return_reason",
+                "A return reason can only be selected when the inspection result is Returned to Construction."
+            )
+
+        return cleaned_data
 
 
 class ItemResultForm(forms.Form):

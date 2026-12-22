@@ -436,10 +436,21 @@ class Inspection(models.Model):
         REJECTED = "REJECTED", "Rejected"
         POSTPONED = "POSTPONED", "Postponed"
         CANCELLED = "CANCELLED", "Cancelled"
+        RETURNED = "RETURNED", "Returned to Construction"
         PARTIALLY_ACCEPTED = (
             "PARTIALLY_ACCEPTED",
             "Partially Accepted"
     )
+
+    class ReturnReason(models.TextChoices):
+        CLIENT_INSPECTION_FAILED = (
+            "CLIENT_INSPECTION_FAILED",
+            "Client (CPY) Inspection - Failed"
+        )
+        QC_PRE_INSPECTION_NOT_READY = (
+            "QC_PRE_INSPECTION_NOT_READY",
+            "QC Pre-Inspection - Work Not Ready / Incomplete"
+        )
 
     rfi = models.ForeignKey(
         RFI,
@@ -462,6 +473,12 @@ class Inspection(models.Model):
     overall_result = models.CharField(
         max_length=30,
         choices=ExecutionResult.choices,
+        blank=True
+    )
+
+    return_reason = models.CharField(
+        max_length=40,
+        choices=ReturnReason.choices,
         blank=True
     )
 

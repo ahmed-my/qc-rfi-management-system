@@ -590,6 +590,18 @@
                             {{ error }}
                         </div>
                     {% endfor %}
+
+                    <div class="mb-3" id="return-reason-container" style="display: none;">
+                        <label for="{{ form.return_reason.id_for_label }}" class="form-label">
+                            Reason for Returning to Construction
+                        </label>
+
+                        {{ form.return_reason }}
+
+                        {% for error in form.return_reason.errors %}
+                            <div class="text-danger small">{{ error }}</div>
+                        {% endfor %}
+                    </div>
                 </div>
 
 
@@ -642,5 +654,29 @@
     </section>
 
 </div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const resultField = document.getElementById("id_overall_result");
+    const reasonContainer = document.getElementById("return-reason-container");
+    const reasonField = document.getElementById("id_return_reason");
+
+    if (!resultField || !reasonContainer || !reasonField) {
+        return;
+    }
+
+    function toggleReturnReason() {
+        if (resultField.value === "RETURNED") {
+            reasonContainer.style.display = "block";
+        } else {
+            reasonContainer.style.display = "none";
+            reasonField.value = "";
+        }
+    }
+
+    resultField.addEventListener("change", toggleReturnReason);
+    toggleReturnReason();
+});
+</script>
 
 {% endblock %}

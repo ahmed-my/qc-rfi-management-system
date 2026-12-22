@@ -1817,7 +1817,10 @@ def rfi_create_view(request):
         )
 
         if existing_rfi:
-            if existing_rfi.status == RFI.Status.RETURNED_TO_SUPERVISOR:
+            if existing_rfi.status in [
+                RFI.Status.RETURNED_TO_SUPERVISOR,
+                RFI.Status.RETURNED,
+            ]:
 
                 # Process direct takeover only when explicitly requested.
                 if request.POST.get("action") == "takeover_returned_rfi":
@@ -1840,10 +1843,11 @@ def rfi_create_view(request):
                                 pk=existing_rfi.pk
                             )
 
-                            if (
-                                locked_rfi.status
-                                != RFI.Status.RETURNED_TO_SUPERVISOR
-                            ):
+                            if locked_rfi.status not in [
+                                RFI.Status.RETURNED_TO_SUPERVISOR,
+                                RFI.Status.RETURNED,
+                            ]:
+
                                 messages.error(
                                     request,
                                     "This RFI is no longer awaiting takeover."
@@ -1851,6 +1855,11 @@ def rfi_create_view(request):
                                 return redirect(
                                     "rfi_detail",
                                     rfi_id=locked_rfi.id
+                                )
+
+                            # Identify which type of returned RFI is being taken over.
+                            was_returned_to_construction = (
+                                    locked_rfi.status == RFI.Status.RETURNED
                                 )
 
                             latest_assignment = (
@@ -1929,22 +1938,36 @@ def rfi_create_view(request):
                                 inspector=request.user,
                                 assigned_by=request.user,
                                 reason=(
-                                    "Direct takeover of returned RFI by "
-                                    "an eligible Inspector."
+                                    "Physical handover after return to construction."
+                                    if was_returned_to_construction
+                                    else "Direct takeover of returned RFI by "
+                                        "an eligible Inspector."
                                 )
                             )
 
+                            if was_returned_to_construction:
+                                locked_rfi.overall_result = ""
+
                             locked_rfi.status = RFI.Status.ASSIGNED
+
                             locked_rfi.save(
-                                update_fields=["status", "updated_at"]
+                                update_fields=[
+                                    "overall_result",
+                                    "status",
+                                    "updated_at",
+                                ]
                             )
 
                             RFIHistory.objects.create(
                                 rfi=locked_rfi,
                                 user=request.user,
-                                action="RETURNED_RFI_TAKEN_OVER",
+                                action=(
+                                    "PHYSICAL_HANDOVER_AFTER_CONSTRUCTION_RETURN"
+                                    if was_returned_to_construction
+                                    else "RETURNED_RFI_TAKEN_OVER"
+                                ),
                                 description=(
-                                    f"RFI taken over directly by "
+                                    f"RFI physically handed over and taken over by "
                                     f"{request.user.get_full_name() or request.user.username}. "
                                     f"Responsible Supervisor: "
                                     f"{responsible_supervisor.user.get_full_name() or responsible_supervisor.user.username}."
@@ -2171,7 +2194,10 @@ def rfi_assign_view(request, rfi_id):
 
     # Returned RFIs can only be reassigned by the
     # current Supervisor of the previously assigned Inspector.
-    if rfi.status == RFI.Status.RETURNED_TO_SUPERVISOR:
+    if rfi.status in [
+        RFI.Status.RETURNED_TO_SUPERVISOR,
+        RFI.Status.RETURNED,
+    ]:
 
         latest_assignment = (
             rfi.assignments
@@ -2265,15 +2291,43 @@ def rfi_assign_view(request, rfi_id):
             inspector = form.cleaned_data["inspector"]
             reason = form.cleaned_data["reason"]
 
-            Assignment.objects.create(
-                rfi=rfi,
-                inspector=inspector,
-                assigned_by=request.user,
-                reason=reason,
+            was_returned_to_construction = (
+                rfi.status == RFI.Status.RETURNED
             )
 
-            rfi.status = RFI.Status.ASSIGNED
-            rfi.save(update_fields=["status", "updated_at"])
+            with transaction.atomic():
+
+                Assignment.objects.create(
+                    rfi=rfi,
+                    inspector=inspector,
+                    assigned_by=request.user,
+                    reason=reason,
+                )
+
+                if was_returned_to_construction:
+
+                    rfi.overall_result = ""
+
+                    RFIHistory.objects.create(
+                        rfi=rfi,
+                        user=request.user,
+                        action="REASSIGNED_AFTER_CONSTRUCTION_RETURN",
+                        description=(
+                            f"RFI reassigned to "
+                            f"{inspector.get_full_name() or inspector.username}. "
+                            f"Reason: {reason or 'Not specified'}."
+                        ),
+                    )
+
+                rfi.status = RFI.Status.ASSIGNED
+
+                rfi.save(
+                    update_fields=[
+                        "overall_result",
+                        "status",
+                        "updated_at",
+                    ]
+                )
 
             messages.success(
                 request,
@@ -3103,6 +3157,7 @@ def inspection_detail_view(request, inspection_id):
                     Inspection.ExecutionResult.ACCEPTED,
                     Inspection.ExecutionResult.ACCEPTED_WITH_PUNCH_LIST,
                     Inspection.ExecutionResult.PARTIALLY_ACCEPTED,
+                    Inspection.ExecutionResult.RETURNED,
                 ]:
                     inspection.completed_at = timezone.now()
                     inspection.save(update_fields=["completed_at"])
@@ -3278,6 +3333,56 @@ def inspection_detail_view(request, inspection_id):
                         f"for RFI {inspection.rfi.internal_reference} "
                         "was postponed. The RFI has been returned "
                         "to scheduled status."
+                    ),
+                )
+
+            elif result == Inspection.ExecutionResult.RETURNED:
+
+                with transaction.atomic():
+
+                    rfi = inspection.rfi
+
+                    # Update the RFI's current status and overall result.
+                    rfi.overall_result = RFI.OverallResult.RETURNED
+                    rfi.status = RFI.Status.RETURNED
+
+                    rfi.save(
+                        update_fields=[
+                            "overall_result",
+                            "status",
+                            "updated_at",
+                        ]
+                    )
+
+                    # Close the active assignment for this Inspector.
+                    Assignment.objects.filter(
+                        rfi=rfi,
+                        inspector=request.user,
+                        unassigned_at__isnull=True,
+                    ).update(
+                        unassigned_at=timezone.now()
+                    )
+
+                    # Record the return event in RFI Activity History.
+                    RFIHistory.objects.create(
+                        rfi=rfi,
+                        user=request.user,
+                        action="RETURNED_TO_CONSTRUCTION",
+                        description=(
+                            f"Inspection #{inspection.inspection_number} "
+                            f"returned to Construction. "
+                            f"Reason: {inspection.get_return_reason_display()}. "
+                            f"Remarks: {inspection.remarks or 'None provided'}"
+                        ),
+                    )
+
+                messages.warning(
+                    request,
+                    (
+                        f"Inspection #{inspection.inspection_number} "
+                        f"for RFI {rfi.internal_reference} "
+                        "was returned to Construction. "
+                        "The active Inspector assignment has been closed."
                     ),
                 )
 
