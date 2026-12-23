@@ -246,8 +246,23 @@ def dashboard_view(request):
                 RFI.Status.UNDER_INSPECTION, 0
             )
 
-            context["inspector_overdue_rfis"] = status_counts.get(
-                RFI.Status.OVERDUE, 0
+            overdue_statuses = [
+                RFI.Status.RECEIVED,
+                RFI.Status.UNASSIGNED,
+                RFI.Status.ASSIGNED,
+                RFI.Status.SCHEDULED,
+                RFI.Status.UNDER_INSPECTION,
+                RFI.Status.FOLLOW_UP,
+                RFI.Status.OVERDUE,
+            ]
+
+            context["inspector_overdue_rfis"] = dashboard_rfis.filter(
+                status__in=overdue_statuses,
+                current_planned_end__lt=timezone.localdate(),
+            ).count()
+
+            context["inspector_returned_rfis"] = status_counts.get(
+                RFI.Status.RETURNED, 0
             )
 
             context["inspector_awaiting_punch_rfis"] = status_counts.get(
@@ -2633,8 +2648,26 @@ def inspector_rfi_list_view(request):
         )
     )
 
-    if status_filter in dict(RFI.Status.choices):
-        assigned_rfis = assigned_rfis.filter(status=status_filter)
+    if status_filter == "OVERDUE":
+        overdue_statuses = [
+            RFI.Status.RECEIVED,
+            RFI.Status.UNASSIGNED,
+            RFI.Status.ASSIGNED,
+            RFI.Status.SCHEDULED,
+            RFI.Status.UNDER_INSPECTION,
+            RFI.Status.FOLLOW_UP,
+            RFI.Status.OVERDUE,
+        ]
+
+        assigned_rfis = assigned_rfis.filter(
+            status__in=overdue_statuses,
+            current_planned_end__lt=timezone.localdate(),
+        )
+
+    elif status_filter in dict(RFI.Status.choices):
+        assigned_rfis = assigned_rfis.filter(
+            status=status_filter
+        )
 
     elif status_filter == "ONGOING":
         assigned_rfis = assigned_rfis.filter(

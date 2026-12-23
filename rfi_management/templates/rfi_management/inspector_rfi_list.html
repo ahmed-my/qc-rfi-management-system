@@ -418,7 +418,7 @@
             <div class="inspector-search-actions">
                 <button type="submit" class="btn btn-primary">Search</button>
 
-                {% if search_query or result_filter %}
+                {% if search_query or result_filter or status_filter %}
                     <a href="{% url 'inspector_rfi_list' %}" class="btn">Clear</a>
                 {% endif %}
             </div>
@@ -539,38 +539,72 @@
 
                     {% empty %}
 
-                        <tr>
-                            <td colspan="7">
-                                <div class="inspector-rfi-empty">
+                        {% if status_filter == "OVERDUE" %}
 
-                                    {% if search_query %}
-                                        <h3>No matching assigned RFI</h3>
+                            <tr>
+                                <td colspan="7">
+                                    <div class="rfi-empty-state">
+                                        <h3>No Overdue RFIs</h3>
+                                        <p>
+                                            There are currently no overdue RFIs.
+                                        </p>
+                                        <a href="{% url 'inspector_rfi_list' %}" class="btn">
+                                            View All My RFIs
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
 
+                        {% elif status_filter == "RETURNED" %}
+
+                            <tr>
+                                <td colspan="7">
+                                    <div class="rfi-empty-state">
+                                        <h3>No RFIs Returned to Construction</h3>
+                                        <p>
+                                            There are currently no RFIs returned
+                                            to Construction for corrective action.
+                                        </p>
+                                        <a href="{% url 'inspector_rfi_list' %}" class="btn">
+                                            View All My RFIs
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+
+                        {% elif search_query %}
+
+                            <tr>
+                                <td colspan="7">
+                                    <div class="rfi-empty-state">
+                                        <h3>No Matching Assigned RFI</h3>
                                         <p>
                                             No RFI number or internal reference
                                             matched your search among your
                                             current assignments.
                                         </p>
-
-                                        <a
-                                            href="{% url 'inspector_rfi_list' %}"
-                                            class="btn"
-                                        >
+                                        <a href="{% url 'inspector_rfi_list' %}" class="btn">
                                             Show All My RFIs
                                         </a>
+                                    </div>
+                                </td>
+                            </tr>
 
-                                    {% else %}
-                                        <h3>No assigned RFIs</h3>
+                        {% else %}
 
+                            <tr>
+                                <td colspan="7">
+                                    <div class="rfi-empty-state">
+                                        <h3>No Assigned RFIs</h3>
                                         <p>
                                             You currently have no RFIs assigned
                                             to you for inspection.
                                         </p>
-                                    {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
 
-                                </div>
-                            </td>
-                        </tr>
+                        {% endif %}
 
                     {% endfor %}
 
@@ -585,4 +619,3 @@
 </div>
 
 {% endblock %}
-```

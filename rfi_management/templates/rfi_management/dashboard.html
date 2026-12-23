@@ -146,8 +146,27 @@
 
 .qc-dashboard .qc-stats-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-    gap: 18px;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 14px;
+    align-items: stretch;
+}
+
+@media (max-width: 1200px) {
+    .qc-dashboard .qc-stats-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 768px) {
+    .qc-dashboard .qc-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 480px) {
+    .qc-dashboard .qc-stats-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 .qc-dashboard .qc-stat-card {
@@ -203,6 +222,15 @@
     color: #2459a9;
     font-size: .85rem;
     font-weight: 800;
+}
+
+.qc-dashboard .qc-stat-label.qc-overdue-active {
+    color: #dc2626;
+}
+
+.qc-dashboard .qc-stat-icon.qc-overdue-active {
+    background: #fee2e2;
+    color: #dc2626;
 }
 
 .qc-dashboard .qc-stat-number {
@@ -1025,7 +1053,7 @@
                                     <span class="qc-stat-icon">R</span>
                                 </div>
                                 <p class="qc-stat-number">{{ inspector_total_rfis }}</p>
-                                <p class="qc-stat-caption">All RFIs registered by you or currently assigned to you</p>
+                                <p class="qc-stat-caption">All RFIs registered by you or currently assigned to you by your supervisor</p>
                             </a>
 
                             <a class="qc-stat-card qc-stat-card-link"
@@ -1051,8 +1079,12 @@
                             <a class="qc-stat-card qc-stat-card-link"
                             href="{% url 'inspector_rfi_list' %}?status=OVERDUE">
                                 <div class="qc-stat-top">
-                                    <p class="qc-stat-label">Overdue</p>
-                                    <span class="qc-stat-icon">!</span>
+                                    <p class="qc-stat-label {% if inspector_overdue_rfis > 0 %}qc-overdue-active{% endif %}">
+                                        Overdue
+                                    </p>
+                                    <div class="qc-stat-icon {% if inspector_overdue_rfis > 0 %}qc-overdue-active{% endif %}">
+                                        !
+                                    </div>
                                 </div>
                                 <p class="qc-stat-number">{{ inspector_overdue_rfis }}</p>
                                 <p class="qc-stat-caption">RFIs marked as overdue</p>
@@ -1065,7 +1097,7 @@
                                     <span class="qc-stat-icon">P</span>
                                 </div>
                                 <p class="qc-stat-number">{{ inspector_awaiting_punch_rfis }}</p>
-                                <p class="qc-stat-caption">RFIs requiring punch-list action</p>
+                                <p class="qc-stat-caption">RFIs requiring punch-list action for closure</p>
                             </a>
 
                             <a class="qc-stat-card qc-stat-card-link"
@@ -1076,6 +1108,16 @@
                                 </div>
                                 <p class="qc-stat-number">{{ inspector_closed_rfis }}</p>
                                 <p class="qc-stat-caption">RFIs with closed status</p>
+                            </a>
+
+                            <a class="qc-stat-card qc-stat-card-link"
+                            href="{% url 'inspector_rfi_list' %}?status=RETURNED">
+                                <div class="qc-stat-top">
+                                    <p class="qc-stat-label">Returned to Construction</p>
+                                    <span class="qc-stat-icon">↩</span>
+                                </div>
+                                <p class="qc-stat-number">{{ inspector_returned_rfis }}</p>
+                                <p class="qc-stat-caption">RFIs returned to Construction for corrective action</p>
                             </a>
 
                         </div>
